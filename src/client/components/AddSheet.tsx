@@ -375,12 +375,37 @@ export default function AddSheet({
     // Defaults to one serving when a label is scanned; a partial pour (a third
     // of a 425 mL can) is just a smaller number here.
     hadG: "",
+    // The same amount counted in servings — kept in step with hadG both ways,
+    // so "I had 2 servings" and "I had 60 g" are one field in two units.
+    hadServings: "",
   });
   const perServing = nf.basis === "serving";
   const servingG = Number(nf.servingG) || 0;
   // What actually gets logged: the "I had" amount, or one serving / 100 g.
   const hadG = Number(nf.hadG) || 0;
   const logG = hadG > 0 ? hadG : perServing || servingG > 0 ? servingG || 100 : 100;
+  const r1 = (n: number) => Math.round(n * 10) / 10;
+  const setHadServings = (v: string) =>
+    setNf((prev) => {
+      const s = Number(prev.servingG) || 0;
+      const n = Number(v);
+      return { ...prev, hadServings: v, hadG: v !== "" && n > 0 && s > 0 ? String(r1(n * s)) : prev.hadG };
+    });
+  const setHadG = (v: string) =>
+    setNf((prev) => {
+      const s = Number(prev.servingG) || 0;
+      const n = Number(v);
+      return { ...prev, hadG: v, hadServings: v !== "" && n > 0 && s > 0 ? String(Math.round((n / s) * 100) / 100) : "" };
+    });
+  const stepServings = (d: number) => {
+    const cur = Number(nf.hadServings) || (servingG > 0 ? logG / servingG : 1);
+    setHadServings(String(Math.max(0.5, Math.round((cur + d) * 2) / 2)));
+  };
+  // What the logged entry will hold — the entered nutrients scaled from their
+  // basis (per 100 g or per serving) to the "I had" amount, shown before saving
+  // so changing servings visibly changes the macros, not just the grams.
+  const logScale = (perServing ? (servingG > 0 ? 100 / servingG : 0) : 1) * (logG / 100);
+  const logged = (v: string) => (Number(v) || 0) * logScale;
 
   // Switching the 100 g ⇄ serving basis rescales the entered macros so the
   // numbers on screen stay truthful for the basis now selected (needs a serving
@@ -485,6 +510,7 @@ export default function AddSheet({
         servingG: r.servingG != null ? String(r.servingG) : prev.servingG,
         servingsPerPack: r.servingsPerPack != null ? String(r.servingsPerPack) : prev.servingsPerPack,
         hadG: r.servingG != null ? String(r.servingG) : prev.hadG,
+        hadServings: r.servingG != null ? "1" : prev.hadServings,
       }));
     } catch (e) {
       setError((e as Error).message);
@@ -980,7 +1006,15 @@ export default function AddSheet({
                     type="number"
                     inputMode="decimal"
                     value={nf.servingG}
-                    onChange={(e) => setNf({ ...nf, servingG: e.target.value })}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      // Serving size changed: keep the serving count, re-derive grams.
+                      setNf((prev) => {
+                        const s = Number(v) || 0;
+                        const n = Number(prev.hadServings) || 0;
+                        return { ...prev, servingG: v, hadG: n > 0 && s > 0 ? String(r1(n * s)) : prev.hadG };
+                      });
+                    }}
                     className="font-mono"
                   />
                 </label>
@@ -1006,17 +1040,53 @@ export default function AddSheet({
                     className="font-mono"
                   />
                 </label>
-                <label className="flex flex-col gap-1">
-                  <span className="plaque">I had (g / mL)</span>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    value={nf.hadG}
-                    onChange={(e) => setNf({ ...nf, hadG: e.target.value })}
-                    placeholder={servingG > 0 ? String(servingG) : "1 serving"}
-                    className="font-mono"
-                  />
-                </label>
+                <div className="col-span-2 flex flex-col gap-1">
+                  <span className="plaque">I had</span>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+                    <button
+                      type="button"
+                      onClick={() => stepServings(-1)}
+                      disabled={servingG <= 0}
+                      aria-label="One serving fewer"
+                      className="h-11 w-11 shrink-0 border rule font-mono text-lg active:bg-raised disabled:opacity-40 md:hover:bg-raised"
+                    >
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      value={nf.hadServings}
+                      onChange={(e) => setHadServings(e.target.value)}
+                      placeholder="1"
+                      disabled={servingG <= 0}
+                      aria-label="Servings eaten"
+                      className="w-16 min-w-0 text-center font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => stepServings(1)}
+                      disabled={servingG <= 0}
+                      aria-label="One serving more"
+                      className="h-11 w-11 shrink-0 border rule font-mono text-lg active:bg-raised disabled:opacity-40 md:hover:bg-raised"
+                    >
+                      +
+                    </button>
+                    <span className="font-mono text-xs text-muted">servings</span>
+                    <span className="inline-flex items-center gap-2">
+                      <span className="font-mono text-xs text-muted">=</span>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        value={nf.hadG}
+                        onChange={(e) => setHadG(e.target.value)}
+                        placeholder={servingG > 0 ? String(servingG) : "100"}
+                        aria-label="Grams eaten"
+                        className="w-20 min-w-0 font-mono"
+                      />
+                      <span className="font-mono text-xs text-muted">g / mL</span>
+                    </span>
+                  </div>
+                </div>
               </div>
             )}
             <div className="grid grid-cols-2 gap-3">
@@ -1055,11 +1125,18 @@ export default function AddSheet({
                 </label>
               ))}
             </div>
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t rule pt-3 font-mono text-xs text-muted">
+              <span className="plaque">Logs</span>
+              <span>{r1(logG)} g</span>
+              {nf.kcal && <span>{Math.round(logged(nf.kcal))} kcal</span>}
+              <span>P {r1(logged(nf.protein))}</span>
+              <span>C {r1(logged(nf.carbs))}</span>
+              <span>F {r1(logged(nf.fat))}</span>
+            </div>
             <button
               disabled={busy || !nf.name || (perServing && servingG <= 0)}
               onClick={() =>
                 run(async () => {
-                  const r1 = (n: number) => Math.round(n * 10) / 10;
                   const factor = perServing ? 100 / servingG : 1;
                   const items = Math.floor(Number(nf.itemsPer)) || 0;
                   const pack = Number(nf.servingsPerPack) || 0;
