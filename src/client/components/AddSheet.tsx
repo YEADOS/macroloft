@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -493,6 +493,41 @@ export default function AddSheet({
     }
   };
 
+  const scanLabelFile = async (file: File) => {
+    setError(null);
+    try {
+      await readLabel(await downscaleImage(file));
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  // Ctrl/⌘+V a screenshot straight into whichever capture zone is showing — no
+  // save-to-disk-then-pick round trip. Text pastes (into the description box,
+  // the form fields) pass through untouched; only clipboard images are taken.
+  const pasteTarget =
+    !aiConfig.data?.enabled
+      ? null
+      : tab === "photo" && !estimate && !photoBusy && photos.length < 6
+        ? "photo"
+        : tab === "new" && !labelBusy
+          ? "label"
+          : null;
+  useEffect(() => {
+    if (!pasteTarget) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const files = Array.from(e.clipboardData?.files ?? []).filter((f) =>
+        f.type.startsWith("image/"),
+      );
+      if (!files.length) return;
+      e.preventDefault();
+      if (pasteTarget === "photo") addPhotos(files);
+      else scanLabelFile(files[0]!);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  });
+
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-bg">
       <div className="mx-auto max-w-2xl px-4 py-5 pb-16">
@@ -794,6 +829,9 @@ export default function AddSheet({
                       : photos.length
                         ? "Add another angle — better scale from a second shot"
                         : "Take a photo or pick one — different angles help the estimate"}
+                    {photos.length < 6 && (
+                      <span className="hidden md:inline"> · or paste a screenshot (Ctrl+V)</span>
+                    )}
                   </div>
                   <input
                     type="file"
@@ -900,22 +938,17 @@ export default function AddSheet({
                 </span>
                 <div className="font-mono text-xs text-muted">
                   {labelBusy ? "Reading label…" : "Scan a nutrition label to auto-fill the macros"}
+                  {!labelBusy && <span className="hidden md:inline"> — or paste a screenshot</span>}
                 </div>
                 <input
                   type="file"
                   accept="image/*"
                   disabled={labelBusy}
                   className="hidden"
-                  onChange={async (e) => {
+                  onChange={(e) => {
                     const file = e.target.files?.[0];
                     e.target.value = "";
-                    if (!file) return;
-                    setError(null);
-                    try {
-                      await readLabel(await downscaleImage(file));
-                    } catch (err) {
-                      setError((err as Error).message);
-                    }
+                    if (file) scanLabelFile(file);
                   }}
                 />
               </label>
