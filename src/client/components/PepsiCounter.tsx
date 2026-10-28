@@ -7,10 +7,10 @@ import { todayStr } from "@client/lib/format";
 const CAN = "/pepsi_max.png";
 
 /**
- * One tally, two faces: the desktop rail keeps a permanent can under the nav,
- * the diary shelf lines today's cans up on a timber rail. Both talk to the same
- * `/api/pepsi` day counter — Pepsi Max is zero-energy, so nothing here touches
- * the diary's nutrient math.
+ * One tally, two faces: the desktop rail keeps today's count under the nav, the
+ * diary strip lines the viewed day's cans up beside a − / + stepper. Both talk
+ * to the same `/api/pepsi` day counter — Pepsi Max is zero-energy, so nothing
+ * here touches the diary's nutrient math.
  */
 function usePepsiTally(date?: string) {
   const qc = useQueryClient();
@@ -18,7 +18,7 @@ function usePepsiTally(date?: string) {
   const bump = async (delta: number) => {
     const stats = await apiAddPepsi(delta, date);
     qc.setQueryData(["pepsi", date ?? "today"], stats);
-    // The rail (today) and the diary shelf (viewed day) can be on screen together.
+    // The rail (today) and the diary strip (viewed day) can be on screen together.
     qc.invalidateQueries({ queryKey: ["pepsi"] });
   };
   return { stats: q.data, bump };
@@ -32,110 +32,101 @@ function tallyLine(s: PepsiStats): string {
   return bits.join(" · ");
 }
 
-/** Desktop: a can bolted to the rail under the nav links. */
+function Cans({ count, max, className }: { count: number; max: number; className: string }) {
+  const shown = Math.min(count, max);
+  return (
+    <span className="flex shrink-0 items-end gap-0.5">
+      {count === 0 ? (
+        <img src={CAN} alt="" aria-hidden className={`${className} opacity-25 grayscale`} />
+      ) : (
+        Array.from({ length: shown }, (_, i) => (
+          <img
+            key={i}
+            src={CAN}
+            alt=""
+            aria-hidden
+            className={`can-drop ${className}`}
+            style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}
+          />
+        ))
+      )}
+      {count > shown && <span className="pl-1 font-mono text-[11px] text-muted">+{count - shown}</span>}
+    </span>
+  );
+}
+
+function Stepper({ count, bump, size }: { count: number; bump: (d: number) => void; size: "sm" | "lg" }) {
+  const cls = size === "lg" ? "h-11 w-11 text-lg" : "h-7 w-7 text-sm";
+  return (
+    <span className="flex shrink-0">
+      <button
+        onClick={() => bump(-1)}
+        disabled={count === 0}
+        aria-label="Remove a Pepsi Max"
+        className={`${cls} grid place-items-center bg-raised text-muted disabled:opacity-30 active:bg-strong`}
+      >
+        −
+      </button>
+      <button
+        onClick={() => bump(1)}
+        aria-label="Add a Pepsi Max"
+        className={`${cls} ml-px grid place-items-center bg-raised text-ink active:bg-strong`}
+      >
+        +
+      </button>
+    </span>
+  );
+}
+
+/** Desktop: today's cans, small, under the rail's nav links. */
 export function PepsiRail() {
-  // The same local date the diary logs against, so rail and shelf never disagree.
+  // The same local date the diary logs against, so rail and strip never disagree.
   const { stats, bump } = usePepsiTally(todayStr());
   if (!stats) return null;
-
   return (
-    <div className="mt-8 border-t rule px-1 pt-5">
-      <div className="plaque">Pepsi Max</div>
-      <div className="mt-3 flex items-end gap-3">
+    <div className="mx-2.5 mt-5 border-t rule pt-4">
+      <div className="flex items-center gap-2">
         <button
           onClick={() => bump(1)}
           title="Crack one open"
           aria-label="Add a Pepsi Max"
-          className="shrink-0 transition-transform active:scale-90 hover:-translate-y-0.5"
+          className="shrink-0 transition-transform active:scale-90"
         >
-          <img src={CAN} alt="" className="h-20 w-auto drop-shadow-md" />
+          <Cans count={stats.count} max={4} className="h-7 w-auto" />
         </button>
-        <div className="min-w-0">
-          <div className="font-mono text-3xl leading-none tabular-nums">{stats.count}</div>
-          <div className="plaque mt-1">today</div>
-        </div>
+        <span className="min-w-0 flex-1 truncate text-[13px] text-muted">
+          {stats.count === 0 ? "none today" : `${stats.count} today`}
+        </span>
+        <Stepper count={stats.count} bump={bump} size="sm" />
       </div>
-      <div className="mt-3 flex items-center justify-between gap-2">
-        <span className="font-mono text-[10px] text-muted">{tallyLine(stats)}</span>
-        <button
-          onClick={() => bump(-1)}
-          disabled={stats.count === 0}
-          title="Take one back"
-          aria-label="Remove a Pepsi Max"
-          className="border rule px-2 py-0.5 font-mono text-[11px] text-muted disabled:opacity-30 hover:text-ink"
-        >
-          −
-        </button>
-      </div>
+      <div className="mt-1.5 truncate font-mono text-[10px] uppercase tracking-[0.04em] text-muted">{tallyLine(stats)}</div>
     </div>
   );
 }
 
 /**
- * Mobile: today's cans lined up on a timber shelf under the day gauge — the
- * count is the row itself, so a glance says "three cans in" without reading a
- * number. Explicit + / − buttons (never a hidden swipe) do the counting.
+ * The diary's strip: the viewed day's cans, one image per can, so a glance says
+ * "three in" without reading a number. Explicit − / + buttons do the counting.
  */
-export function PepsiShelf({ date }: { date: string }) {
+export function PepsiStrip({ date }: { date: string }) {
   const { stats, bump } = usePepsiTally(date);
   if (!stats) return null;
-
-  const shown = Math.min(stats.count, 10);
-  const overflow = stats.count - shown;
-
   return (
-    <div className="mt-5 md:hidden">
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="plaque">Pepsi Max</span>
-        <span className="font-mono text-[10px] text-muted">{tallyLine(stats)}</span>
-      </div>
-
-      <div className="mt-2 flex items-end gap-3">
-        {/* the shelf: cans stand on a timber rule */}
-        <div
-          className="flex min-h-[56px] min-w-0 flex-1 items-end gap-1.5 overflow-hidden border-b-2"
-          style={{ borderColor: "var(--timber)" }}
-        >
-          {stats.count === 0 ? (
-            <img src={CAN} alt="" aria-hidden className="h-11 w-auto shrink-0 opacity-20 grayscale" />
-          ) : (
-            Array.from({ length: shown }, (_, i) => (
-              <img
-                key={i}
-                src={CAN}
-                alt=""
-                aria-hidden
-                className="can-drop h-11 w-auto shrink-0"
-                style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}
-              />
-            ))
-          )}
-          {overflow > 0 && (
-            <span className="shrink-0 pb-1 font-mono text-xs text-muted">+{overflow}</span>
-          )}
-          <span className="ml-auto shrink-0 pb-1 pl-2 font-mono text-sm tabular-nums text-muted">
+    <div className="panel flex items-center gap-3 py-1.5 pl-3 pr-1.5">
+      <Cans count={stats.count} max={8} className="h-9 w-auto" />
+      <div className="min-w-0 flex-1">
+        <div className="text-sm">
+          Pepsi Max
+          <span className="text-muted">
+            {" · "}
             {stats.count === 0 ? "none" : `${stats.count} ${stats.count === 1 ? "can" : "cans"}`}
           </span>
         </div>
-
-        <div className="flex shrink-0 gap-1.5">
-          <button
-            onClick={() => bump(-1)}
-            disabled={stats.count === 0}
-            aria-label="Remove a Pepsi Max"
-            className="min-h-[44px] border rule px-3.5 font-mono text-sm text-muted disabled:opacity-30 active:bg-raised"
-          >
-            −
-          </button>
-          <button
-            onClick={() => bump(1)}
-            aria-label="Add a Pepsi Max"
-            className="min-h-[44px] border rule px-3.5 font-mono text-sm text-amber active:bg-raised"
-          >
-            +
-          </button>
+        <div className="truncate font-mono text-[10.5px] uppercase tracking-[0.04em] text-muted">
+          {tallyLine(stats)}
         </div>
       </div>
+      <Stepper count={stats.count} bump={bump} size="lg" />
     </div>
   );
 }

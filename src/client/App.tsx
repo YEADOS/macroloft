@@ -1,129 +1,138 @@
-import { NavLink, Route, Routes } from "react-router";
+import { Link, Navigate, NavLink, Route, Routes } from "react-router";
 import Diary from "./pages/Diary";
 import Foods from "./pages/Foods";
-import Insights from "./pages/Insights";
-import Weight from "./pages/Weight";
+import Progress from "./pages/Progress";
 import Goals from "./pages/Goals";
 import Settings from "./pages/Settings";
 import Convert from "./pages/Convert";
 import Features from "./pages/Features";
+import More from "./pages/More";
 import { PepsiRail } from "./components/PepsiCounter";
+import Icon, { type IconName } from "./components/Icon";
+import { toggleTheme } from "./lib/theme";
 
+// Primary nav is labels only — the active one gets an accent bar, no icons.
 const tabs = [
-  { to: "/", label: "Diary", num: "01" },
-  { to: "/foods", label: "Foods", num: "02" },
-  { to: "/insights", label: "Insights", num: "03" },
-  { to: "/weight", label: "Weight", num: "04" },
+  { to: "/", label: "Diary", rail: "Diary" },
+  { to: "/foods", label: "Foods", rail: "Foods & meals" },
+  { to: "/progress", label: "Progress", rail: "Progress" },
 ];
 
-function toggleTheme() {
-  const el = document.documentElement;
-  const next = el.dataset.theme === "light" ? "dark" : "light";
-  el.dataset.theme = next;
-  localStorage.setItem("theme", next);
+const secondary: { to: string; label: string; icon: IconName }[] = [
+  { to: "/goals", label: "Targets", icon: "target" },
+  { to: "/settings", label: "Settings", icon: "gear" },
+  { to: "/convert", label: "Convert", icon: "swap" },
+  { to: "/features", label: "Features", icon: "list" },
+];
+
+/** Pages that live behind More on the phone — the More tab lights up for them. */
+const MORE_PATHS = ["/more", "/goals", "/settings", "/convert", "/features"];
+
+function MobileTab({ to, label, also = [] }: { to: string; label: string; also?: string[] }) {
+  return (
+    <NavLink
+      to={to}
+      end={to === "/"}
+      className={({ isActive }) => {
+        const on = isActive || also.some((p) => location.pathname.startsWith(p));
+        return `relative flex h-full flex-1 items-center justify-center font-mono text-[10.5px] font-medium uppercase tracking-[0.08em] ${
+          on
+            ? "text-ink before:absolute before:inset-x-[26%] before:top-0 before:h-[2px] before:bg-accent"
+            : "text-muted"
+        }`;
+      }}
+    >
+      {label}
+    </NavLink>
+  );
 }
 
 export default function App() {
   return (
-    <div className="mx-auto flex min-h-dvh max-w-5xl md:gap-10 md:px-8">
+    <div className="mx-auto flex min-h-dvh max-w-[1280px] md:gap-8 md:px-6">
       {/* desktop rail */}
-      <nav className="sticky top-0 hidden h-dvh w-44 shrink-0 flex-col border-r rule py-10 md:flex">
-        <div className="mb-12 px-1">
-          <div className="font-display text-xl font-black tracking-tight">
-            MACRO<span className="text-amber">LOFT</span>
-          </div>
-          <div className="plaque mt-1">est. 2026 · bay 12</div>
-        </div>
+      <nav className="sticky top-0 hidden h-dvh w-52 shrink-0 flex-col border-r rule bg-bg py-8 pr-4 md:flex">
+        <Link to="/" className="mb-9 flex items-center gap-2.5 px-2.5 font-mono text-sm font-medium uppercase tracking-[0.12em]">
+          <span className="grid h-[18px] w-[18px] place-items-center border-[1.5px] border-ink">
+            <span className="h-1.5 w-1.5 bg-accent" />
+          </span>
+          MacroLoft
+        </Link>
         {tabs.map((t) => (
           <NavLink
             key={t.to}
             to={t.to}
             end={t.to === "/"}
             className={({ isActive }) =>
-              `flex items-baseline gap-3 border-l-2 py-3 pl-4 transition-colors ${
-                isActive
-                  ? "border-amber text-ink"
-                  : "border-transparent text-muted hover:text-ink"
+              `px-2.5 py-2.5 font-mono text-xs font-medium uppercase tracking-[0.08em] transition-colors ${
+                isActive || (t.to === "/progress" && /^\/(insights|weight)/.test(location.pathname))
+                  ? "text-ink shadow-[inset_2px_0_0_var(--accent)]"
+                  : "text-muted hover:text-ink"
               }`
             }
           >
-            <span className="font-mono text-[10px]">{t.num}</span>
-            <span className="plaque !text-inherit">{t.label}</span>
+            {t.rail}
           </NavLink>
         ))}
         <PepsiRail />
-        <div className="mt-auto flex flex-col gap-3 px-1">
-          <NavLink to="/convert" className="plaque hover:text-ink">
-            ⇄ Convert
-          </NavLink>
-          <NavLink to="/goals" className="plaque hover:text-ink">
-            ⚙ Targets
-          </NavLink>
-          <NavLink to="/settings" className="plaque hover:text-ink">
-            ⚙ Settings
-          </NavLink>
-          <button onClick={toggleTheme} className="plaque text-left hover:text-ink">
-            ◐ Light / Dark
+        <div className="mt-auto flex flex-col">
+          {secondary.map((s) => (
+            <NavLink
+              key={s.to}
+              to={s.to}
+              className={({ isActive }) =>
+                `flex items-center gap-2.5 px-2.5 py-1.5 text-[13px] ${isActive ? "text-ink" : "text-muted hover:text-ink"}`
+              }
+            >
+              <Icon name={s.icon} />
+              {s.label}
+            </NavLink>
+          ))}
+          <button
+            onClick={toggleTheme}
+            className="flex items-center gap-2.5 px-2.5 py-1.5 text-left text-[13px] text-muted hover:text-ink"
+          >
+            <Icon name="moon" />
+            Light / dark
           </button>
         </div>
       </nav>
 
-      <main className="min-w-0 flex-1 px-4 pb-28 pt-6 md:px-0 md:pb-16 md:pt-10">
+      <main className="min-w-0 flex-1 px-4 pb-28 pt-5 md:px-0 md:pb-16 md:pt-8">
         <Routes>
           <Route path="/" element={<Diary />} />
           <Route path="/foods" element={<Foods />} />
-          <Route path="/insights" element={<Insights />} />
-          <Route path="/weight" element={<Weight />} />
+          <Route path="/progress" element={<Progress />} />
+          <Route path="/insights" element={<Navigate to="/progress" replace />} />
+          <Route path="/weight" element={<Navigate to="/progress?tab=weight" replace />} />
           <Route path="/goals" element={<Goals />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/convert" element={<Convert />} />
           <Route path="/features" element={<Features />} />
+          <Route path="/more" element={<More />} />
         </Routes>
       </main>
 
-      {/* mobile bottom tabs */}
+      {/* mobile bottom bar: four labels around a centre Log key */}
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 border-t rule md:hidden"
-        style={{
-          background: "color-mix(in oklab, var(--bg) 92%, transparent)",
-          backdropFilter: "blur(8px)",
-          paddingBottom: "env(safe-area-inset-bottom)",
-        }}
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-strong bg-bg md:hidden"
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        <div className="flex">
-          {tabs.map((t) => (
-            <NavLink
-              key={t.to}
-              to={t.to}
-              end={t.to === "/"}
-              className={({ isActive }) =>
-                `flex flex-1 flex-col items-center gap-0.5 py-3 ${
-                  isActive ? "text-amber" : "text-muted"
-                }`
-              }
+        <div className="flex h-[60px] items-stretch">
+          <MobileTab to="/" label="Diary" />
+          <MobileTab to="/foods" label="Foods" />
+          <div className="flex w-16 shrink-0 items-start justify-center">
+            {/* Opens the add sheet on the diary, aimed at the section for this time of day. */}
+            <Link
+              to="/?log=1"
+              aria-label="Log food"
+              className="btn-primary -mt-4 grid h-[52px] w-[52px] place-items-center active:scale-95"
             >
-              <span className="font-mono text-[10px]">{t.num}</span>
-              <span className="plaque !text-inherit">{t.label}</span>
-            </NavLink>
-          ))}
-          <NavLink
-            to="/goals"
-            className={({ isActive }) =>
-              `flex flex-1 flex-col items-center gap-0.5 py-3 ${isActive ? "text-amber" : "text-muted"}`
-            }
-          >
-            <span className="font-mono text-[10px]">05</span>
-            <span className="plaque !text-inherit">Targets</span>
-          </NavLink>
-          <NavLink
-            to="/settings"
-            className={({ isActive }) =>
-              `flex flex-1 flex-col items-center gap-0.5 py-3 ${isActive ? "text-amber" : "text-muted"}`
-            }
-          >
-            <span className="font-mono text-[10px]">06</span>
-            <span className="plaque !text-inherit">Config</span>
-          </NavLink>
+              <Icon name="plus" className="h-6 w-6" strokeWidth={2} />
+            </Link>
+          </div>
+          <MobileTab to="/progress" label="Progress" also={["/insights", "/weight"]} />
+          <MobileTab to="/more" label="More" also={MORE_PATHS} />
         </div>
       </nav>
     </div>
