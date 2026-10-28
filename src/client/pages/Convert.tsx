@@ -49,7 +49,7 @@ function Converter({ conv }: { conv: Conversion }) {
   const right = side === "from" ? result : raw;
 
   return (
-    <section className="border-b rule py-6 first:pt-0">
+    <section className="panel mb-2.5 p-4">
       <div className="mb-3 flex items-center justify-between">
         <div className="plaque">{conv.label}</div>
         {raw !== "" && (
@@ -64,11 +64,11 @@ function Converter({ conv }: { conv: Conversion }) {
 
       <div className="flex items-end gap-3">
         <Field unit={conv.from} value={left} onChange={(v) => type(v, "from")} />
-        <span className="pb-2.5 font-mono text-sm text-timber">⇄</span>
+        <span className="pb-2.5 font-mono text-sm text-muted">⇄</span>
         <Field unit={conv.to} value={right} onChange={(v) => type(v, "to")} />
       </div>
 
-      <p className="mt-2.5 font-mono text-[11px] text-muted">{conv.note}</p>
+      <p className="mt-2.5 text-xs text-muted">{conv.note}</p>
     </section>
   );
 }
@@ -77,8 +77,8 @@ export default function Convert() {
   return (
     <div className="max-w-lg">
       <header className="mb-7">
-        <div className="plaque">Convert</div>
-        <h1 className="font-display text-3xl font-black tracking-tight">The Workbench</h1>
+        <div className="plaque">More</div>
+        <h1 className="font-display text-3xl font-bold tracking-tight">Convert</h1>
       </header>
 
       {CONVERSIONS.map((c) => (

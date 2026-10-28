@@ -25,7 +25,7 @@ function WeightTooltip({ active, payload, label }: any) {
   if (!active || !payload?.length) return null;
   const d = payload[0].payload;
   return (
-    <div className="border rule bg-raised px-3 py-2 font-mono text-xs shadow-lg">
+    <div className="panel border rule px-3 py-2 font-mono text-xs">
       <div className="plaque">{format(parseISO(label), "EEE d MMM")}</div>
       <div className="mt-1 text-ink">{d.weightKg} kg</div>
       <div className="text-muted">trend {d.trendKg} kg</div>
@@ -55,23 +55,18 @@ export default function Weight() {
 
   return (
     <div>
-      <header className="mb-5 flex items-end justify-between">
-        <div>
-          <div className="plaque">Weight</div>
-          <h1 className="font-display text-3xl font-black tracking-tight">The Scales</h1>
+      {data?.current && (
+        <div className="mb-5">
+          <div className="plaque">Current · kg</div>
+          <div className="font-display text-6xl font-bold leading-none tracking-tight">{data.current}</div>
+          {data.deltaToGoalKg !== null && (
+            <div className="mt-1 font-mono text-xs text-muted">{Math.abs(data.deltaToGoalKg)} kg to goal</div>
+          )}
         </div>
-        {data?.current && (
-          <div className="text-right">
-            <div className="font-display text-5xl font-black leading-none">{data.current}</div>
-            <div className="plaque mt-1">
-              kg{data.deltaToGoalKg !== null && ` · ${Math.abs(data.deltaToGoalKg)} to goal`}
-            </div>
-          </div>
-        )}
-      </header>
+      )}
 
       {/* log form */}
-      <div className="mb-6 flex flex-wrap gap-2 border-b rule pb-6">
+      <div className="panel mb-6 flex flex-wrap gap-2 p-3">
         <input
           type="number"
           inputMode="decimal"
@@ -103,8 +98,7 @@ export default function Weight() {
               setBusy(false);
             }
           }}
-          className="glow px-5 font-display text-sm font-bold uppercase tracking-wider disabled:opacity-40"
-          style={{ background: "var(--accent)", color: "#181614" }}
+          className="btn-primary min-h-[44px] px-5 text-sm disabled:opacity-40"
         >
           Log
         </button>
@@ -120,7 +114,7 @@ export default function Weight() {
           <button
             key={r.key}
             onClick={() => setRange(r)}
-            className={`plaque border rule px-3 py-1.5 ${range.key === r.key ? "!text-ink glow" : "hover:!text-ink"}`}
+            className={`plaque min-h-[36px] px-3 py-1.5 ${range.key === r.key ? "panel !text-ink glow" : "hover:!text-ink"}`}
           >
             {r.label}
           </button>
@@ -130,7 +124,7 @@ export default function Weight() {
       {data && data.entries.length === 0 && (
         <div className="flex flex-col items-center py-14">
           <Plant className="h-28 w-28" />
-          <div className="mt-3 font-mono text-sm text-muted">No weigh-ins yet — log one above.</div>
+          <div className="mt-3 text-sm text-muted">No weigh-ins yet. Log one above.</div>
         </div>
       )}
 
@@ -143,7 +137,7 @@ export default function Weight() {
                 <XAxis
                   dataKey="date"
                   tickFormatter={(d) => format(parseISO(d), "d/M")}
-                  tick={{ fontSize: 10, fill: colors.muted, fontFamily: "IBM Plex Mono" }}
+                  tick={{ fontSize: 10, fill: colors.muted, fontFamily: "JetBrains Mono Variable" }}
                   axisLine={{ stroke: colors.line }}
                   tickLine={false}
                   interval="preserveStartEnd"
@@ -151,13 +145,13 @@ export default function Weight() {
                 <YAxis
                   width={36}
                   domain={domain as unknown as [number, number]}
-                  tick={{ fontSize: 10, fill: colors.muted, fontFamily: "IBM Plex Mono" }}
+                  tick={{ fontSize: 10, fill: colors.muted, fontFamily: "JetBrains Mono Variable" }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip content={<WeightTooltip />} />
                 {data.goalWeightKg && (
-                  <ReferenceLine y={data.goalWeightKg} stroke={colors.green} strokeDasharray="4 4" />
+                  <ReferenceLine y={data.goalWeightKg} stroke={colors.muted} strokeDasharray="4 4" />
                 )}
                 <Line
                   type="monotone"
@@ -170,7 +164,7 @@ export default function Weight() {
                 <Line
                   type="monotone"
                   dataKey="trendKg"
-                  stroke={colors.protein}
+                  stroke={colors.energy}
                   strokeWidth={2}
                   dot={false}
                   isAnimationActive={false}
@@ -180,7 +174,7 @@ export default function Weight() {
           </div>
           <div className="mt-2 flex gap-6 font-mono text-xs">
             <span className="flex items-center gap-1.5">
-              <span className="inline-block h-[2px] w-4" style={{ background: colors.protein }} />
+              <span className="inline-block h-[2px] w-4" style={{ background: colors.energy }} />
               7-day trend
             </span>
             <span className="flex items-center gap-1.5">
@@ -189,7 +183,7 @@ export default function Weight() {
             </span>
             {data.goalWeightKg && (
               <span className="flex items-center gap-1.5">
-                <span className="inline-block h-[2px] w-4" style={{ background: colors.green }} />
+                <span className="inline-block h-0 w-4 border-t-2 border-dashed" style={{ borderColor: colors.muted }} />
                 goal {data.goalWeightKg} kg
               </span>
             )}

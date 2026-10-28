@@ -48,12 +48,12 @@ export default function Goals() {
   return (
     <div className="max-w-lg">
       <header className="mb-6">
-        <div className="plaque">Targets</div>
-        <h1 className="font-display text-3xl font-black tracking-tight">The Blueprint</h1>
+        <div className="plaque">More</div>
+        <h1 className="font-display text-3xl font-bold tracking-tight">Targets</h1>
       </header>
 
       <div className="space-y-5">
-        <section className="border-b rule pb-5">
+        <section className="panel p-4">
           <h2 className="plaque mb-3">Energy & macros · daily</h2>
           <div className="grid grid-cols-2 gap-3">
             {field("Calories (kcal)", "kcal")}
@@ -65,13 +65,13 @@ export default function Goals() {
             <div className="mt-2 font-mono text-xs text-muted">
               macros add up to ≈ {Math.round(macroKcal)} kcal
               {form.kcal && Math.abs(macroKcal - Number(form.kcal)) > 100 && (
-                <span style={{ color: "var(--accent-2)" }}> — {Math.round(macroKcal - Number(form.kcal))} off your calorie target</span>
+                <span style={{ color: "var(--danger)" }}> — {Math.round(macroKcal - Number(form.kcal))} off your calorie target</span>
               )}
             </div>
           )}
         </section>
 
-        <section className="border-b rule pb-5">
+        <section className="panel p-4">
           <h2 className="plaque mb-3">Weight</h2>
           <div className="grid grid-cols-2 gap-3">
             {field("Goal weight (kg)", "weight", "optional")}
@@ -85,8 +85,8 @@ export default function Goals() {
                     key={d}
                     type="button"
                     onClick={() => { setDir(d); setSaved(false); }}
-                    className={`border rule px-2.5 py-1.5 font-mono text-xs ${
-                      dir === d ? "bg-raised !text-ink" : "text-muted hover:bg-raised"
+                    className={`min-h-[40px] shrink-0 px-2.5 font-mono text-xs ${
+                      dir === d ? "bg-raised !text-ink shadow-[inset_0_-2px_0_var(--accent)]" : "text-muted hover:bg-raised"
                     }`}
                   >
                     {d === "lose" ? "− lose" : "+ gain"}
@@ -113,7 +113,7 @@ export default function Goals() {
           </div>
         </section>
 
-        {error && <div className="font-mono text-xs" style={{ color: "var(--accent-2)" }}>{error}</div>}
+        {error && <div className="font-mono text-xs" style={{ color: "var(--danger)" }}>{error}</div>}
 
         <button
           disabled={!Number(form.kcal)}
@@ -136,12 +136,11 @@ export default function Goals() {
               setError((e as Error).message);
             }
           }}
-          className="glow w-full py-2.5 font-display text-sm font-bold uppercase tracking-wider disabled:opacity-40"
-          style={{ background: "var(--accent)", color: "#181614" }}
+          className="btn-primary min-h-[48px] w-full text-sm disabled:opacity-40"
         >
           {saved ? "Saved ✓" : "Set targets from today"}
         </button>
-        <p className="font-mono text-[11px] text-muted">
+        <p className="text-xs text-muted">
           Targets apply from today forward — past days keep the targets that were
           active at the time.
         </p>

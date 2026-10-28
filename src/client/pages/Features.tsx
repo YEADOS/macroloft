@@ -17,27 +17,27 @@ const FEATURES: [name: string, desc: string][] = [
   ["Unit converter", "kJ, kcal, lb, kg, in"],
   ["Pepsi Max counter", "Tally cans per day"],
   ["MCP server", "Claude logs food for you"],
-  ["Light / dark theme", "Two industrial-loft palettes"],
+  ["Light / dark theme", "Steel sheet, day and night"],
 ];
 
 export default function Features() {
   return (
     <div className="max-w-lg">
       <header className="mb-7">
-        <div className="plaque">Features</div>
-        <h1 className="font-display text-3xl font-black tracking-tight">The Manifest</h1>
+        <div className="plaque">More</div>
+        <h1 className="font-display text-3xl font-bold tracking-tight">Features</h1>
       </header>
 
-      <ul>
+      <ul className="panel px-4 py-1">
         {FEATURES.map(([name, desc]) => (
           <li
             key={name}
-            className="flex items-baseline gap-3 border-b rule py-3.5 first:pt-0"
+            className="flex items-baseline gap-3 border-b rule py-3 last:border-0"
           >
-            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 self-start rounded-full bg-amber" />
+            <span className="mt-2 h-[2px] w-2.5 shrink-0 self-start bg-accent" />
             <div className="min-w-0">
-              <div className="font-display text-sm font-bold tracking-tight">{name}</div>
-              <div className="font-mono text-[11px] text-muted">{desc}</div>
+              <div className="text-sm font-semibold">{name}</div>
+              <div className="text-xs text-muted">{desc}</div>
             </div>
           </li>
         ))}

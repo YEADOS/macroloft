@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { NavLink } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiSetAiConfig, apiTestAi, useAiConfig, type AiTestResult } from "../lib/api";
 
@@ -85,42 +84,15 @@ export default function Settings() {
   return (
     <div className="max-w-lg">
       <header className="mb-6">
-        <div className="plaque">Settings</div>
-        <h1 className="font-display text-3xl font-black tracking-tight">The Control Room</h1>
+        <div className="plaque">More</div>
+        <h1 className="font-display text-3xl font-bold tracking-tight">Settings</h1>
       </header>
 
-      {/* The converter has no mobile tab of its own — this is how it's reached. */}
-      <NavLink
-        to="/convert"
-        className="mb-6 flex items-center justify-between gap-4 border-b rule pb-5 active:bg-raised md:hover:text-amber"
-      >
-        <div>
-          <h2 className="plaque mb-1">Unit converter</h2>
-          <p className="font-mono text-[11px] text-muted">
-            kJ ↔ kcal · lb ↔ kg · in ↔ mm
-          </p>
-        </div>
-        <span className="font-mono text-sm text-timber">⇄</span>
-      </NavLink>
-
-      <NavLink
-        to="/features"
-        className="mb-6 flex items-center justify-between gap-4 border-b rule pb-5 active:bg-raised md:hover:text-amber"
-      >
-        <div>
-          <h2 className="plaque mb-1">Features</h2>
-          <p className="font-mono text-[11px] text-muted">
-            What this app can do
-          </p>
-        </div>
-        <span className="font-mono text-sm text-timber">☰</span>
-      </NavLink>
-
-      <section className="space-y-5">
+      <section className="panel space-y-5 p-4">
         <div className="flex items-start justify-between gap-4 border-b rule pb-5">
           <div>
             <h2 className="plaque mb-1">AI photo estimation</h2>
-            <p className="font-mono text-[11px] text-muted">
+            <p className="text-sm text-muted">
               Snap a meal and let a vision model draft its name and macros. Runs
               against any OpenAI-compatible endpoint (incl. a local model over
               Tailscale) or Anthropic.
@@ -131,13 +103,13 @@ export default function Settings() {
             role="switch"
             aria-checked={form.enabled}
             onClick={() => { setForm({ ...form, enabled: !form.enabled }); setSaved(false); }}
-            className="mt-1 flex h-7 w-12 shrink-0 items-center rounded-full border rule px-0.5 transition-colors"
+            className="mt-1 flex h-7 w-12 shrink-0 items-center rounded-full border border-strong px-0.5 transition-colors"
             style={{ background: form.enabled ? "var(--accent)" : "transparent" }}
           >
             <span
               className="h-5 w-5 rounded-full transition-transform"
               style={{
-                background: form.enabled ? "#181614" : "var(--text-muted)",
+                background: form.enabled ? "var(--on-accent)" : "var(--text-muted)",
                 transform: form.enabled ? "translateX(20px)" : "translateX(0)",
               }}
             />
@@ -146,13 +118,13 @@ export default function Settings() {
 
         <div className="flex flex-col gap-1">
           <span className="plaque">Provider</span>
-          <div className="inline-flex w-fit border rule font-mono text-[11px]">
+          <div className="inline-flex w-fit gap-1 font-mono text-[11px]">
             {PROVIDERS.map(([v, label]) => (
               <button
                 key={v}
                 type="button"
                 onClick={() => { setForm({ ...form, provider: v }); setSaved(false); }}
-                className={`px-3 py-1.5 ${form.provider === v ? "bg-raised text-ink" : "text-muted"}`}
+                className={`min-h-[40px] px-3 ${form.provider === v ? "bg-raised text-ink shadow-[inset_0_-2px_0_var(--accent)]" : "text-muted"}`}
               >
                 {label}
               </button>
@@ -217,15 +189,15 @@ export default function Settings() {
         </div>
 
         {error && (
-          <div className="font-mono text-xs" style={{ color: "var(--accent-2)" }}>
+          <div className="font-mono text-xs" style={{ color: "var(--danger)" }}>
             {error}
           </div>
         )}
 
         {test && (
           <div
-            className="border rule p-3 font-mono text-xs"
-            style={{ color: test.ok ? "var(--accent)" : "var(--accent-2)" }}
+            className="bg-raised p-3 font-mono text-xs"
+            style={{ color: test.ok ? "var(--positive)" : "var(--danger)" }}
           >
             {test.ok
               ? `✓ Connected to ${test.model} in ${test.latencyMs} ms`
@@ -236,22 +208,21 @@ export default function Settings() {
         <div className="flex gap-2">
           <button
             onClick={save}
-            className="glow flex-1 py-2.5 font-display text-sm font-bold uppercase tracking-wider"
-            style={{ background: "var(--accent)", color: "#181614" }}
+            className="btn-primary min-h-[44px] flex-1 text-sm"
           >
             {saved ? "Saved ✓" : "Save"}
           </button>
           <button
             onClick={runTest}
             disabled={testing || !form.model}
-            className="border rule px-4 py-2.5 font-mono text-xs text-muted active:bg-raised disabled:opacity-40 md:hover:text-ink"
+            className="min-h-[44px] bg-raised px-4 font-mono text-xs text-ink disabled:opacity-40 md:hover:bg-strong"
           >
             {testing ? "Testing…" : "Test connection"}
           </button>
         </div>
-        <p className="font-mono text-[11px] text-muted">
+        <p className="text-xs text-muted">
           The key is stored in the app database (plaintext, on the tailnet) or read
-          from the <span className="text-timber">AI_API_KEY</span> env var. Local
+          from the <span className="font-mono text-ink">AI_API_KEY</span> env var. Local
           models usually need no key.
         </p>
       </section>
@@ -262,7 +233,7 @@ export default function Settings() {
           href="https://nicholasyeadon.com"
           target="_blank"
           rel="noopener"
-          className="text-timber underline underline-offset-2 md:hover:text-amber"
+          className="text-group underline underline-offset-2 md:hover:text-accent"
         >
           Nick Yeadon
         </a>

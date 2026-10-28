@@ -22,9 +22,9 @@ const RANGES = [
 
 function StatTile({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: string }) {
   return (
-    <div className="border rule bg-surface px-4 py-3">
+    <div className="panel px-4 py-3">
       <div className="plaque">{label}</div>
-      <div className="font-display text-3xl font-black tracking-tight" style={tone ? { color: tone } : undefined}>
+      <div className="font-display text-3xl font-bold tracking-tight" style={tone ? { color: tone } : undefined}>
         {value}
       </div>
       {sub && <div className="font-mono text-[11px] text-muted">{sub}</div>}
@@ -36,7 +36,7 @@ function ChartTooltip({ active, payload, label }: any) {
   if (!active || !payload?.length) return null;
   const d = payload[0].payload;
   return (
-    <div className="border rule bg-raised px-3 py-2 font-mono text-xs shadow-lg">
+    <div className="panel border rule px-3 py-2 font-mono text-xs">
       <div className="plaque">{format(parseISO(label), "EEE d MMM")}</div>
       <div className="mt-1 text-ink">{kcal(d.energyKcal)} kcal</div>
       <div className="text-muted">P{g(d.proteinG)} C{g(d.carbsG)} F{g(d.fatG)}</div>
@@ -55,19 +55,14 @@ export default function Insights() {
 
   return (
     <div>
-      <header className="mb-5">
-        <div className="plaque">Insights</div>
-        <h1 className="font-display text-3xl font-black tracking-tight">The Ledger</h1>
-      </header>
-
       {/* filter row */}
       <div className="mb-5 flex gap-1">
         {RANGES.map((r) => (
           <button
             key={r.key}
             onClick={() => setRange(r)}
-            className={`plaque border rule px-3 py-1.5 ${
-              range.key === r.key ? "!text-ink glow" : "hover:!text-ink"
+            className={`plaque min-h-[36px] px-3 py-1.5 ${
+              range.key === r.key ? "panel !text-ink glow" : "hover:!text-ink"
             }`}
           >
             {r.label}
@@ -78,7 +73,7 @@ export default function Insights() {
       {data && data.loggedDays === 0 && (
         <div className="flex flex-col items-center py-14">
           <Plant className="h-28 w-28" />
-          <div className="mt-3 font-mono text-sm text-muted">No entries in this range yet.</div>
+          <div className="mt-3 text-sm text-muted">No entries in this range yet.</div>
         </div>
       )}
 
@@ -105,7 +100,7 @@ export default function Insights() {
               }
               tone={
                 data.adherence && data.adherence.avgVsTargetKcal > 0
-                  ? "var(--accent-2)"
+                  ? "var(--danger)"
                   : "var(--positive)"
               }
             />
@@ -146,14 +141,14 @@ export default function Insights() {
                   <XAxis
                     dataKey="date"
                     tickFormatter={(d) => format(parseISO(d), "d/M")}
-                    tick={{ fontSize: 10, fill: colors.muted, fontFamily: "IBM Plex Mono" }}
+                    tick={{ fontSize: 10, fill: colors.muted, fontFamily: "JetBrains Mono Variable" }}
                     axisLine={{ stroke: colors.line }}
                     tickLine={false}
                     interval="preserveStartEnd"
                   />
                   <YAxis
                     width={36}
-                    tick={{ fontSize: 10, fill: colors.muted, fontFamily: "IBM Plex Mono" }}
+                    tick={{ fontSize: 10, fill: colors.muted, fontFamily: "JetBrains Mono Variable" }}
                     axisLine={false}
                     tickLine={false}
                   />
@@ -167,8 +162,8 @@ export default function Insights() {
                   )}
                   <Bar
                     dataKey="energyKcal"
-                    fill={colors.protein}
-                    radius={[4, 4, 0, 0]}
+                    fill={colors.energy}
+                    radius={[1, 1, 0, 0]}
                     maxBarSize={26}
                     isAnimationActive={false}
                   />
