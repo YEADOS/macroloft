@@ -1,100 +1,139 @@
 @import "tailwindcss";
-@import "@fontsource-variable/archivo";
-@import "@fontsource-variable/inter";
-@import "@fontsource/ibm-plex-mono/400.css";
-@import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource-variable/hanken-grotesk";
+@import "@fontsource-variable/jetbrains-mono";
 
-/* ── Industrial loft tokens ─────────────────────────────────────────── */
+/* ── Spec Sheet tokens (docs/UI-THEME.md) ───────────────────────────── */
 :root,
 :root[data-theme="dark"] {
   /* native widgets (select popups, date pickers) must match the theme */
   color-scheme: dark;
-  --bg: #181614;
-  --surface: #211e1b;
-  --surface-raised: #2a2622;
-  --line: #3a352f;
-  --text: #ede8df;
-  --text-muted: #9a9184;
-  --accent: #e8a13d;
-  --accent-2: #b0563a;
-  --positive: #7d9464;
-  --timber: #8b6a4a;
+  --bg: #0f1011;
+  --surface: #161719;
+  --surface-raised: #1e2022;
+  --field: #1e2022;
+  --line: #26292c;
+  --line-strong: #3b3f44;
+  --text: #e8e9ea;
+  --text-muted: #8d9297;
+  --accent: #f06a2b;
+  --on-accent: #0f1011;
+  --danger: #e5484d;
+  --positive: #7cc27a;
+  --group: #e8a13d;
+  --group-text: #e8a13d;
+  --on-group: #1a1408;
+  --dim: #86a2bc;
+  --paper-dot: color-mix(in oklab, var(--text) 16%, transparent);
   /* validated chart series (see docs/UI-THEME.md) */
-  --chart-protein: #c1862c;
-  --chart-carbs: #4d94d8;
-  --chart-fat: #c94b39;
-  --chart-green: #75a343;
+  --chart-protein: #65a467;
+  --chart-carbs: #4d92ca;
+  --chart-fat: #c44037;
+  --chart-energy: #e8a13d;
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #f0ece4;
-  --surface: #faf7f0;
-  --surface-raised: #ffffff;
-  --line: #d8d2c6;
-  --text: #211e1b;
-  --text-muted: #6d675d;
-  --accent: #c17f1f;
-  --accent-2: #9c4a2f;
-  --positive: #5c7a54;
-  --timber: #8b6a4a;
-  --chart-protein: #a56a15;
-  --chart-carbs: #2e6ca4;
-  --chart-fat: #8c2e1b;
-  --chart-green: #6a9c35;
+  --bg: #f4f5f6;
+  --surface: #e4e5e6;
+  --surface-raised: #d8dadc;
+  --field: #ffffff;
+  --line: #cfd3d7;
+  --line-strong: #a9b1b8;
+  --text: #15181b;
+  --text-muted: #59616a;
+  --accent: #d4521a;
+  --on-accent: #ffffff;
+  --danger: #c0392b;
+  --positive: #3f8a3c;
+  --group: #c17f1f;
+  --group-text: #9a6414;
+  --on-group: #ffffff;
+  --dim: #3d6a93;
+  --paper-dot: color-mix(in oklab, var(--text) 20%, transparent);
+  --chart-protein: #2f8d39;
+  --chart-carbs: #226ba0;
+  --chart-fat: #8e3f36;
+  --chart-energy: #a36a12;
 }
 
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-raised: var(--surface-raised);
+  --color-field: var(--field);
   --color-line: var(--line);
+  --color-strong: var(--line-strong);
   --color-ink: var(--text);
   --color-muted: var(--text-muted);
-  --color-amber: var(--accent);
-  --color-brick: var(--accent-2);
-  --color-plant: var(--positive);
-  --color-timber: var(--timber);
-  --font-display: "Archivo Variable", sans-serif;
-  --font-sans: "Inter Variable", sans-serif;
-  --font-mono: "IBM Plex Mono", monospace;
-  --radius-plate: 3px;
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --color-ok: var(--positive);
+  --color-group: var(--group-text);
+  --color-dim: var(--dim);
+  --font-display: "Hanken Grotesk Variable", system-ui, sans-serif;
+  --font-sans: "Hanken Grotesk Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --radius-plate: 2px;
 }
 
 html {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
+  /* The page never scrolls sideways — nothing should overflow, and this keeps a
+     stray wide element or a rubber-band swipe from dragging the diary off screen.
+     `clip` (not `hidden`) so sticky headers keep working. */
+  overflow-x: clip;
+  overscroll-behavior-x: none;
 }
+body { overflow-x: clip; }
 
+/* dot paper: the drawing sheet everything floats on */
 body {
   min-height: 100dvh;
-  /* almost-invisible concrete grain */
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");
+  background-color: var(--bg);
+  background-image: radial-gradient(circle at 1px 1px, var(--paper-dot) 1px, transparent 1.3px);
+  background-size: 16px 16px;
 }
 
-/* warehouse plaque label */
+/* drawing-sheet label: mono, uppercase, letterspaced */
 .plaque {
-  font-size: 11px;
-  letter-spacing: 0.08em;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-muted);
-  font-weight: 600;
+  font-weight: 500;
 }
 
-/* Edison glow for focus + active states */
+/* A floating panel on the paper: solid, no border, nearly square. */
+.panel {
+  background: var(--surface);
+  border-radius: var(--radius-plate);
+}
+
+/* Selected state for chips and filters — a flat accent edge, no bloom. */
 .glow {
-  box-shadow: 0 0 0 1px var(--accent), 0 0 14px color-mix(in oklab, var(--accent) 45%, transparent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--text);
 }
 :focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
-  box-shadow: 0 0 10px color-mix(in oklab, var(--accent) 35%, transparent);
 }
 
 /* hairline steel rules */
 .rule { border-color: var(--line); }
+
+/* Primary action: solid accent plate. */
+.btn-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
 
 /* Row actions (edit/delete) on a `.group` row: they fade in on hover where a
    pointer exists, and stay put on touch screens, which never hover — otherwise
@@ -104,6 +143,37 @@ body {
   .row-action { opacity: 0; }
   .group:hover .row-action,
   .row-action:focus-visible { opacity: 1; }
+}
+
+/* ── dimension lines (DayGauge, macro rows) ──────────────────────────── */
+/* A measured span: end ticks, a thin rule, and a heavier filled part. */
+.dim-track {
+  position: relative;
+  height: 9px;
+  border-left: 1px solid var(--line-strong);
+  border-right: 1px solid var(--line-strong);
+}
+.dim-track::before {
+  content: "";
+  position: absolute;
+  inset: 4px 0 auto 0;
+  border-top: 1px dashed var(--line-strong);
+}
+.dim-fill {
+  position: absolute;
+  left: 0;
+  top: 2px;
+  height: 5px;
+  transition: width 500ms;
+}
+.dim-fill::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  top: -3px;
+  width: 1px;
+  height: 11px;
+  background: inherit;
 }
 
 /* fun-units easter egg plaque pops in under the remaining-kcal number */
@@ -119,7 +189,7 @@ body {
   .fun-units { animation: none; }
 }
 
-/* a can landing on the Pepsi Max shelf (components/PepsiCounter.tsx) */
+/* a can landing on the Pepsi Max strip (components/PepsiCounter.tsx) */
 .can-drop {
   animation: can-drop 260ms cubic-bezier(0.2, 0.9, 0.3, 1.35) backwards;
 }
@@ -143,7 +213,7 @@ button, a, select, input, label {
 }
 
 input, select, textarea {
-  background: var(--surface-raised);
+  background: var(--field);
   border: 1px solid var(--line);
   border-radius: var(--radius-plate);
   color: var(--text);
@@ -152,3 +222,20 @@ input, select, textarea {
 input::placeholder, textarea::placeholder { color: var(--text-muted); }
 
 ::selection { background: color-mix(in oklab, var(--accent) 35%, transparent); }
+
+/* a logged meal / scan inside a section: indented on an amber rule, faint tint */
+.meal-group {
+  background: color-mix(in oklab, var(--group) 9%, transparent);
+}
+:root[data-theme="light"] .meal-group {
+  background: color-mix(in oklab, var(--group) 12%, transparent);
+}
+.meal-group::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  background: var(--group);
+}

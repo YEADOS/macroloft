@@ -18,7 +18,7 @@ export const chartColors = () => {
     protein: s.getPropertyValue("--chart-protein").trim(),
     carbs: s.getPropertyValue("--chart-carbs").trim(),
     fat: s.getPropertyValue("--chart-fat").trim(),
-    green: s.getPropertyValue("--chart-green").trim(),
+    energy: s.getPropertyValue("--chart-energy").trim(),
     line: s.getPropertyValue("--line").trim(),
     muted: s.getPropertyValue("--text-muted").trim(),
     text: s.getPropertyValue("--text").trim(),
