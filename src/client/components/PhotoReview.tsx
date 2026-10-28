@@ -230,7 +230,7 @@ export default function PhotoReview({
       </div>
 
       {error && (
-        <div className="border rule p-3 font-mono text-xs" style={{ color: "var(--accent-2)" }}>
+        <div className="border rule p-3 font-mono text-xs" style={{ color: "var(--danger)" }}>
           {logged ? `Items logged, but the photo wasn't saved: ${error}` : error}
         </div>
       )}
@@ -352,8 +352,7 @@ export default function PhotoReview({
       <button
         disabled={busy || (!logged && !canLog)}
         onClick={logged ? onDone : logAll}
-        className="glow w-full py-2.5 font-display text-sm font-bold uppercase tracking-wider disabled:opacity-40"
-        style={{ background: "var(--accent)", color: "#181614" }}
+        className="btn-primary w-full min-h-[48px] text-sm disabled:opacity-40"
       >
         {logged
           ? "Done"

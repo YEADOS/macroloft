@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Icon from "./Icon";
 import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -12,6 +13,7 @@ import {
   apiLogQuick,
   apiReadLabel,
   useAiConfig,
+  useDay,
   useFoodSearch,
   useMeals,
   useRecentFoods,
@@ -19,7 +21,8 @@ import {
   type MealEstimate,
 } from "../lib/api";
 import { downscaleImage } from "../lib/image";
-import { kcal, g } from "../lib/format";
+import { humanDate, kcal, g } from "../lib/format";
+import { useWide } from "../lib/useWide";
 import BarcodeScanner from "./BarcodeScanner";
 import MealBuilder from "./MealBuilder";
 import PhotoReview from "./PhotoReview";
@@ -31,53 +34,78 @@ const sourceTag = { afcd: "AFCD", off: "OFF", custom: "MINE" } as const;
 function FoodRow({
   food,
   onPick,
+  onQuickLog,
   portionG,
+  selected = false,
 }: {
   food: Food;
   onPick: (f: Food) => void;
+  /** Recents: log the last portion again in one tap. */
+  onQuickLog?: () => void;
   /** When set (recents), show this portion's energy instead of per-100g. */
   portionG?: number;
+  selected?: boolean;
 }) {
   const serving = food.servings[0];
   const scale = portionG != null ? portionG / 100 : 1;
   return (
-    <button
-      onClick={() => onPick(food)}
-      className="flex w-full items-baseline justify-between gap-3 border-b rule py-3 text-left hover:bg-raised"
-    >
-      <div className="min-w-0">
-        <div className="truncate text-sm">{food.name}</div>
-        <div className="truncate font-mono text-[11px] text-muted">
-          {food.brand ? `${food.brand} · ` : ""}
-          <span className="text-timber">{sourceTag[food.source]}</span>
-          {" · "}P{g(food.proteinG * scale)} C{g(food.carbsG * scale)} F{g(food.fatG * scale)}
-          {portionG != null
-            ? ` / ${g(portionG)}g`
-            : serving
-              ? ` /100g · ${serving.name}`
-              : " /100g"}
+    <div className={`flex items-center gap-2 ${selected ? "shadow-[inset_2px_0_0_var(--accent)]" : ""}`}>
+      <button
+        onClick={() => onPick(food)}
+        className="flex min-h-[56px] min-w-0 flex-1 items-center justify-between gap-3 py-2 pl-2 text-left active:bg-raised md:hover:bg-raised/60"
+      >
+        <div className="min-w-0">
+          <div className="truncate text-sm">{food.name}</div>
+          <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+            <span className="shrink-0 bg-raised px-1 font-mono text-[9.5px] tracking-[0.08em]">{sourceTag[food.source]}</span>
+            <span className="truncate">
+              {food.brand ? `${food.brand} · ` : ""}
+              {portionG != null ? `${g(portionG)} g` : serving ? `${serving.name} · per 100 g` : "per 100 g"}
+              {` · P ${g(food.proteinG * scale)} · C ${g(food.carbsG * scale)} · F ${g(food.fatG * scale)}`}
+            </span>
+          </div>
         </div>
-      </div>
-      <div className="shrink-0 text-right font-mono text-sm">
-        {kcal(food.energyKcal * scale)}
-        {portionG != null && (
-          <div className="text-[11px] text-muted">{g(portionG)}g</div>
-        )}
-      </div>
-    </button>
+        <div className="shrink-0 pr-1 text-right font-mono text-[13px] font-medium leading-tight">
+          {kcal(food.energyKcal * scale)}
+          <div className="text-[10.5px] font-normal text-muted">kcal</div>
+        </div>
+      </button>
+      {onQuickLog && (
+        <button
+          onClick={onQuickLog}
+          aria-label={`Log ${food.name}, ${g(portionG ?? 100)} g`}
+          title={`Log ${g(portionG ?? 100)} g again`}
+          className="mr-1 grid h-11 w-11 shrink-0 place-items-center bg-raised text-ink active:bg-strong md:hover:bg-strong"
+        >
+          <Icon name="plus" className="h-[18px] w-[18px]" />
+        </button>
+      )}
+    </div>
   );
 }
 
+const MULTIPLIERS = [0.5, 1, 1.5, 2, 3];
+const GRAM_PRESETS = [50, 100, 150, 200, 250];
+
+/**
+ * The portion screen. Every control sits on one 44–52 px grid: − amount +, a
+ * unit row (grams, the food's servings, + unit), then ×0.5 · ×1 · ×1.5 · ×2 of
+ * the starting portion. Below: the kcal, P / C / F tiles, and what's left today.
+ */
 function QuantityPicker({
   food,
+  slot,
+  date,
   onLog,
   onBack,
   busy,
   initialGrams,
 }: {
   food: Food;
+  slot: string;
+  date: string;
   onLog: (opts: { quantityG?: number; serving?: { name: string; count: number } }) => void;
-  onBack: () => void;
+  onBack?: () => void;
   busy: boolean;
   /** Portion to pre-fill (from recents); falls back to the food's own serving. */
   initialGrams?: number;
@@ -88,126 +116,125 @@ function QuantityPicker({
   const [servingIdx, setServingIdx] = useState<number>(
     initialGrams == null && food.servings.length > 0 ? 0 : -1,
   );
-  const [grams, setGrams] = useState(String(initialGrams ?? 100));
+  const baseGrams = initialGrams ?? 100;
+  const [grams, setGrams] = useState(String(baseGrams));
   const [count, setCount] = useState("1");
-  // "+ new serving" mini-form
+  // "+ unit" mini-form
   const [addingServing, setAddingServing] = useState(false);
   const [nsName, setNsName] = useState("");
   const [nsGrams, setNsGrams] = useState("");
   const [nsError, setNsError] = useState<string | null>(null);
   const qc = useQueryClient();
+  const day = useDay(date);
   const serving = servingIdx >= 0 ? servings[servingIdx] : undefined;
-  const effectiveG = serving ? serving.grams * (Number(count) || 1) : Number(grams) || 0;
+  const effectiveG = serving ? serving.grams * (Number(count) || 0) : Number(grams) || 0;
   const scale = effectiveG / 100;
+  const energy = food.energyKcal * scale;
+  const target = day.data?.goals?.energyKcal;
+  const leftAfter = target != null && day.data ? target - day.data.totals.energyKcal - energy : null;
+
+  const value = serving ? count : grams;
+  const setValue = serving ? setCount : setGrams;
+  const step = (dir: 1 | -1) => {
+    const cur = Number(value) || 0;
+    const next = serving ? Math.max(0.5, cur + dir * 0.5) : Math.max(0, cur + dir * 10);
+    setValue(String(Math.round(next * 100) / 100));
+  };
+  const multiple = (m: number) => (serving ? String(m) : String(Math.round(baseGrams * m * 10) / 10));
+  const unitKey = "grid min-h-[44px] place-items-center bg-raised px-1 py-1 text-center font-mono text-[12.5px] leading-tight";
+  const on = "text-ink shadow-[inset_0_-2px_0_var(--accent)]";
 
   return (
-    <div className="mt-4 border rule bg-surface p-4">
-      <button
-        onClick={onBack}
-        className="-ml-1 mb-2 px-1 py-1 font-mono text-xs text-muted active:text-ink md:hover:text-ink"
-      >
-        ‹ Back to results
-      </button>
-      <div className="text-sm font-medium">{food.name}</div>
-      {food.brand && <div className="font-mono text-[11px] text-muted">{food.brand}</div>}
-      <div className="mt-3 flex flex-wrap items-end gap-3">
-        {servings.length > 0 && (
-          <label className="flex flex-col gap-1">
-            <span className="plaque">Serving</span>
-            <select
-              value={addingServing ? -2 : servingIdx}
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                if (v === -2) return setAddingServing(true);
-                setAddingServing(false);
-                setServingIdx(v);
-              }}
-              className="max-w-[15rem] text-sm"
-            >
-              {servings.map((s, i) => (
-                <option key={s.id} value={i}>
-                  {s.name} — {g(s.grams)}g
-                </option>
-              ))}
-              <option value={-1}>grams…</option>
-              <option value={-2}>＋ new serving…</option>
-            </select>
+    <div>
+      {onBack && (
+        <button
+          onClick={onBack}
+          className="-ml-1 mb-1 flex min-h-[40px] items-center gap-1 px-1 font-mono text-xs text-muted active:text-ink md:hover:text-ink"
+        >
+          <Icon name="left" /> Back to results
+        </button>
+      )}
+      <div className="text-lg font-bold leading-snug tracking-tight">{food.name}</div>
+      <div className="mt-0.5 text-xs text-muted">
+        <span className="font-mono text-[10px] tracking-[0.08em]">{sourceTag[food.source]}</span>
+        {food.brand ? ` · ${food.brand}` : ""} · per 100 g: {kcal(food.energyKcal)} kcal · P {g(food.proteinG)} · C{" "}
+        {g(food.carbsG)} · F {g(food.fatG)}
+      </div>
+
+      <section className="panel mt-3 p-3.5">
+        <div className="plaque mb-1.5">Amount</div>
+        <div className="grid grid-cols-[48px_minmax(0,1fr)_48px] gap-1">
+          <button onClick={() => step(-1)} aria-label="Less" className="h-[52px] bg-raised text-xl active:bg-strong">
+            −
+          </button>
+          <label className="flex h-[52px] items-center justify-center gap-1.5 border rule bg-field px-2">
+            <input
+              type="number"
+              inputMode="decimal"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              aria-label={serving ? `Number of ${serving.name}` : "Grams"}
+              className="w-20 !border-0 !bg-transparent !p-0 text-right font-mono !text-2xl font-semibold"
+            />
+            <span className="font-mono text-[13px] text-muted">{serving ? `× ${serving.name}` : "g"}</span>
           </label>
-        )}
-        {servings.length === 0 && !addingServing && (
+          <button onClick={() => step(1)} aria-label="More" className="h-[52px] bg-raised text-xl active:bg-strong">
+            +
+          </button>
+        </div>
+
+        <div className="plaque mb-1 mt-3">Unit</div>
+        <div className="grid grid-cols-3 gap-1">
+          <button
+            onClick={() => { setServingIdx(-1); setAddingServing(false); }}
+            className={`${unitKey} ${!serving && !addingServing ? on : "text-muted"}`}
+          >
+            grams
+          </button>
+          {servings.map((s, i) => (
+            <button
+              key={s.id}
+              onClick={() => { setServingIdx(i); setCount("1"); setAddingServing(false); }}
+              className={`${unitKey} ${servingIdx === i ? on : "text-muted"}`}
+            >
+              <span className="block max-w-full truncate">{s.name.replace(/\s*\([^)]*\)\s*$/, "")}</span>
+              <span className="block text-[10px] text-muted">{g(s.grams)} g</span>
+            </button>
+          ))}
           <button
             onClick={() => setAddingServing(true)}
-            className="border rule px-2.5 py-2 font-mono text-xs text-muted active:bg-raised md:hover:text-ink"
             title="Save a named portion for this food"
+            className={`${unitKey} ${addingServing ? on : "text-muted"}`}
           >
-            ＋ serving
+            + unit
           </button>
-        )}
-        {serving ? (
-          <label className="flex flex-col gap-1">
-            <span className="plaque">Count</span>
-            <input
-              type="number"
-              inputMode="decimal"
-              value={count}
-              onChange={(e) => setCount(e.target.value)}
-              className="w-20 font-mono text-sm"
-            />
-          </label>
-        ) : (
-          <label className="flex flex-col gap-1">
-            <span className="plaque">Grams</span>
-            <input
-              type="number"
-              inputMode="decimal"
-              value={grams}
-              onChange={(e) => setGrams(e.target.value)}
-              className="w-24 font-mono text-sm"
-              autoFocus
-            />
-          </label>
-        )}
-        <div className="ml-auto text-right font-mono text-xs text-muted">
-          <div className="text-lg text-ink">{kcal(food.energyKcal * scale)} kcal</div>
-          P{g(food.proteinG * scale)} C{g(food.carbsG * scale)} F{g(food.fatG * scale)}
         </div>
-      </div>
-      {addingServing && (
-        <div className="mt-3 border rule bg-raised/40 p-3">
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="plaque">Serving name</span>
-              <input
-                value={nsName}
-                onChange={(e) => setNsName(e.target.value)}
-                placeholder="1 rice cake"
-                className="text-sm"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="plaque">Grams</span>
-              <input
-                type="number"
-                inputMode="decimal"
-                value={nsGrams}
-                onChange={(e) => setNsGrams(e.target.value)}
-                className="w-20 font-mono text-sm"
-              />
-            </label>
-            <div className="flex gap-1.5">
+
+        {addingServing && (
+          <div className="mt-2 bg-raised p-3">
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="plaque">Unit name</span>
+                <input value={nsName} onChange={(e) => setNsName(e.target.value)} placeholder="1 slice" className="text-sm" />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="plaque">Grams</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  value={nsGrams}
+                  onChange={(e) => setNsGrams(e.target.value)}
+                  className="w-20 font-mono text-sm"
+                />
+              </label>
               <button
                 disabled={!nsName.trim() || !(Number(nsGrams) > 0)}
                 onClick={async () => {
                   try {
-                    const updated = await apiAddServing(food.id, {
-                      name: nsName.trim(),
-                      grams: Number(nsGrams),
-                    });
+                    const updated = await apiAddServing(food.id, { name: nsName.trim(), grams: Number(nsGrams) });
                     setServings(updated.servings);
                     setServingIdx(
-                      updated.servings.findIndex(
-                        (s) => s.name.toLowerCase() === nsName.trim().toLowerCase(),
-                      ),
+                      updated.servings.findIndex((s) => s.name.toLowerCase() === nsName.trim().toLowerCase()),
                     );
                     setCount("1");
                     setAddingServing(false);
@@ -215,75 +242,99 @@ function QuantityPicker({
                     setNsGrams("");
                     setNsError(null);
                     // Cached search/recent rows carry servings — refresh them.
-                    for (const k of ["search", "recent", "food"])
-                      qc.invalidateQueries({ queryKey: [k] });
+                    for (const k of ["search", "recent", "food"]) qc.invalidateQueries({ queryKey: [k] });
                   } catch (e) {
                     setNsError((e as Error).message);
                   }
                 }}
-                className="px-4 py-2 font-display text-xs font-bold uppercase tracking-wider disabled:opacity-40"
-                style={{ background: "var(--accent)", color: "#181614" }}
+                className="btn-primary min-h-[44px] px-4 text-sm disabled:opacity-40"
               >
                 Save
               </button>
               <button
                 onClick={() => { setAddingServing(false); setNsError(null); }}
-                className="border rule px-3 py-2 font-mono text-xs text-muted"
+                className="min-h-[44px] bg-surface px-3 font-mono text-xs text-muted"
               >
                 Cancel
               </button>
             </div>
+            {nsError && <div className="mt-2 font-mono text-xs text-danger">{nsError}</div>}
           </div>
-          {nsError && (
-            <div className="mt-2 font-mono text-xs" style={{ color: "var(--accent-2)" }}>
-              {nsError}
-            </div>
-          )}
+        )}
+
+        <div className="plaque mb-1 mt-3">Portion</div>
+        <div className="grid grid-cols-5 gap-1">
+          {MULTIPLIERS.map((m) => (
+            <button
+              key={m}
+              onClick={() => setValue(multiple(m))}
+              className={`${unitKey} ${value === multiple(m) ? on : "text-muted"}`}
+            >
+              ×{m}
+            </button>
+          ))}
         </div>
-      )}
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {serving
-          ? ["0.5", "1", "1.5", "2", "3"].map((n) => (
-              <button
-                key={n}
-                onClick={() => setCount(n)}
-                className={`border rule px-2.5 py-1 font-mono text-xs ${
-                  count === n ? "bg-raised !text-ink" : "text-muted hover:bg-raised"
-                }`}
-              >
-                ×{n}
-              </button>
-            ))
-          : [50, 100, 150, 200, 250].map((n) => (
+        {!serving && (
+          <div className="mt-1 grid grid-cols-5 gap-1">
+            {GRAM_PRESETS.map((n) => (
               <button
                 key={n}
                 onClick={() => setGrams(String(n))}
-                className={`border rule px-2.5 py-1 font-mono text-xs ${
-                  Number(grams) === n ? "bg-raised !text-ink" : "text-muted hover:bg-raised"
-                }`}
+                className={`${unitKey} ${Number(grams) === n ? on : "text-muted"}`}
               >
-                {n}g
+                {n} g
               </button>
             ))}
-        {serving && (
-          <span className="self-center pl-1 font-mono text-xs text-muted">
-            = {g(effectiveG)}g
-          </span>
+          </div>
         )}
-      </div>
+
+        <div className="mt-4 font-display text-[44px] font-bold leading-none tracking-[-0.03em]">
+          {kcal(energy)}
+          <span className="ml-1 text-xs font-normal tracking-normal text-muted">kcal</span>
+        </div>
+        <div className="mt-2.5 grid grid-cols-3 gap-1">
+          {(
+            [
+              ["Protein", food.proteinG, "var(--chart-protein)"],
+              ["Carbs", food.carbsG, "var(--chart-carbs)"],
+              ["Fat", food.fatG, "var(--chart-fat)"],
+            ] as const
+          ).map(([label, per100, color]) => (
+            <div key={label} className="bg-raised px-2.5 py-2">
+              <span className="plaque flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5" style={{ background: color }} />
+                {label}
+              </span>
+              <div className="font-mono text-xl font-semibold">
+                {g(per100 * scale)}
+                <span className="ml-0.5 text-[11px] font-normal text-muted">g</span>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="mt-2.5 font-mono text-xs text-muted">
+          {food.fibreG != null && <>Fibre {g(food.fibreG * scale)} g · </>}
+          {serving && <>{g(effectiveG)} g · </>}
+          {leftAfter != null && (
+            <>
+              after logging:{" "}
+              <span className={leftAfter < 0 ? "text-danger" : "text-ink"}>
+                {leftAfter < 0 ? `${kcal(-leftAfter)} over` : `${kcal(leftAfter)} left`}
+              </span>{" "}
+              today
+            </>
+          )}
+        </div>
+      </section>
+
       <button
         disabled={busy || effectiveG <= 0}
         onClick={() =>
-          onLog(
-            serving
-              ? { serving: { name: serving.name, count: Number(count) || 1 } }
-              : { quantityG: Number(grams) },
-          )
+          onLog(serving ? { serving: { name: serving.name, count: Number(count) || 1 } } : { quantityG: Number(grams) })
         }
-        className="glow mt-4 w-full py-2.5 font-display text-sm font-bold uppercase tracking-wider"
-        style={{ background: "var(--accent)", color: "#181614" }}
+        className="btn-primary mt-3 min-h-[52px] w-full text-[15px]"
       >
-        {busy ? "Logging…" : "Log it"}
+        {busy ? "Logging…" : `Log ${serving ? `${count} × ${serving.name}` : `${g(effectiveG)} g`} to ${slot.charAt(0).toUpperCase() + slot.slice(1)}`}
       </button>
     </div>
   );
@@ -295,21 +346,24 @@ export default function AddSheet({
   date,
   onDone,
   onClose,
+  start = "search",
 }: {
   slot: string;
   slots: string[];
   date: string;
   onDone: () => void;
   onClose: () => void;
+  /** Where to open: the search list, the photo scanner, or straight into the barcode camera. */
+  start?: "search" | "photo" | "barcode";
 }) {
   const [slot, setSlot] = useState(initialSlot);
   // Optional log time (local "HH:MM"); empty means "now", stamped server-side.
   const [time, setTime] = useState("");
-  const [tab, setTab] = useState<Tab>("search");
+  const [tab, setTab] = useState<Tab>(start === "photo" ? "photo" : "search");
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<Food | null>(null);
   const [prefillG, setPrefillG] = useState<number | null>(null);
-  const [scanning, setScanning] = useState(false);
+  const [scanning, setScanning] = useState(start === "barcode");
   // "My meals" doubles as the meal builder — the same tab you log a saved meal
   // from is where you make a new one.
   const [buildingMeal, setBuildingMeal] = useState(false);
@@ -554,19 +608,57 @@ export default function AddSheet({
     return () => window.removeEventListener("paste", onPaste);
   });
 
+  const wide = useWide();
+  // Wide screens put the portion beside the list instead of replacing it.
+  const twoPane = wide && tab === "search";
+  const goTab = (t: Tab) => {
+    setTab(t);
+    setPicked(null);
+    setPrefillG(null);
+    setError(null);
+    setBuildingMeal(false);
+    setEditingMealId(null);
+  };
+  const MODE_TITLES: Record<Tab, string> = {
+    search: "Search",
+    photo: "AI scan",
+    quick: "Quick macros",
+    meals: "My meals",
+    new: "New food",
+  };
+  const aiOn = !!aiConfig.data?.enabled;
+  const keyCls =
+    "flex min-h-[64px] cursor-pointer flex-col items-center justify-center gap-1.5 bg-surface text-[12.5px] active:bg-raised md:hover:bg-raised";
+  const logPicked = (opts: { quantityG?: number; serving?: { name: string; count: number } }) =>
+    picked && run(() => apiLogFood({ foodId: picked.id, ...opts, slot, date, time: time || undefined }));
+  const picker = picked && (
+    <QuantityPicker
+      key={picked.id}
+      food={picked}
+      slot={slot}
+      date={date}
+      busy={busy}
+      initialGrams={prefillG ?? undefined}
+      onBack={wide ? undefined : () => { setPicked(null); setPrefillG(null); }}
+      onLog={logPicked}
+    />
+  );
+
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-bg">
-      <div className="mx-auto max-w-2xl px-4 py-5 pb-16">
-        <div
-          className="sticky top-0 z-10 -mx-4 flex items-center justify-between px-4 py-2"
-          style={{ background: "color-mix(in oklab, var(--bg) 94%, transparent)", backdropFilter: "blur(8px)" }}
-        >
-          <div>
+    <div className="fixed inset-0 z-50 bg-bg md:grid md:place-items-center md:bg-black/55">
+      <div
+        className={`h-full overflow-y-auto md:h-[min(780px,92vh)] md:w-[min(1000px,94vw)] md:overflow-hidden md:border md:border-strong md:bg-bg ${
+          twoPane ? "md:grid md:grid-cols-[minmax(0,1fr)_400px]" : ""
+        }`}
+      >
+      <div className={wide ? "h-full min-w-0 overflow-y-auto px-6 pb-8 pt-5" : "mx-auto max-w-2xl px-4 py-4 pb-16"}>
+        <div className={`sticky top-0 z-10 flex items-center justify-between gap-3 bg-bg py-1.5 ${wide ? "-mx-6 px-6" : "-mx-4 px-4"}`}>
+          <div className="min-w-0">
             <div className="plaque">Add to</div>
             <select
               value={slot}
               onChange={(e) => setSlot(e.target.value)}
-              className="!border-0 !bg-transparent !p-0 font-display text-2xl font-black uppercase"
+              className="max-w-full !border-0 !bg-transparent !p-0 font-display !text-2xl font-bold capitalize tracking-tight"
             >
               {(slots.length > 0 ? slots : [slot]).map((s) => (
                 <option key={s} value={s}>
@@ -575,119 +667,188 @@ export default function AddSheet({
               ))}
             </select>
           </div>
-          <button onClick={onClose} className="plaque -mr-2 px-2 py-3 hover:text-ink">✕ Close</button>
+          <button onClick={onClose} className="min-h-[44px] shrink-0 bg-surface px-4 font-mono text-xs text-muted active:bg-raised md:hover:text-ink">
+            Close
+          </button>
         </div>
 
-        <div className="mt-2 flex items-center gap-2 font-mono text-xs text-muted">
-          <span className="plaque">Time</span>
-          <input
-            type="time"
-            value={time}
-            onChange={(e) => setTime(e.target.value)}
-            className="!py-1.5"
-          />
-          {time ? (
-            <button
-              onClick={() => setTime("")}
-              className="px-2 py-2 active:text-ink md:hover:text-ink"
-            >
-              ✕ now
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-xs text-muted">
+          <label className="flex min-h-[40px] items-center gap-2 bg-surface pl-2.5 pr-1">
+            <Icon name="clock" />
+            <input
+              type="time"
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+              aria-label="Log time"
+              className={`!border-0 !bg-transparent !p-0 font-mono md:!text-xs ${time ? "" : "w-0 opacity-0"}`}
+            />
+            {!time && <span className="pointer-events-none -ml-2 pr-1.5 text-ink">now</span>}
+          </label>
+          {time && (
+            <button onClick={() => setTime("")} className="min-h-[40px] bg-surface px-2.5 active:text-ink md:hover:text-ink">
+              reset to now
             </button>
-          ) : (
-            <span>defaults to now</span>
           )}
+          <span className="flex min-h-[40px] items-center bg-surface px-2.5">{humanDate(date)}</span>
         </div>
 
-        <div className="mt-2 flex gap-1 overflow-x-auto border-b rule">
-          {(
-            [
-              ["search", "Search"],
-              ["quick", "Quick macros"],
-              ["photo", "Photo"],
-              ["meals", "My meals"],
-              ["new", "New food"],
-            ] as [Tab, string][]
-          ).map(([t, label]) => (
+        {tab !== "search" && (
+          <div className="mt-3 flex items-center gap-2">
             <button
-              key={t}
-              onClick={() => {
-                setTab(t);
-                setPicked(null);
-                setPrefillG(null);
-                setError(null);
-                setBuildingMeal(false);
-                setEditingMealId(null);
-              }}
-              className={`plaque whitespace-nowrap border-b-2 px-3 py-2.5 ${
-                tab === t ? "border-[var(--accent)] !text-ink" : "border-transparent"
-              }`}
+              onClick={() => goTab("search")}
+              className="flex min-h-[40px] items-center gap-1 bg-surface pl-1.5 pr-3 font-mono text-xs text-muted active:bg-raised md:hover:text-ink"
             >
-              {label}
+              <Icon name="left" /> Search
             </button>
-          ))}
-        </div>
-
-        {error && (
-          <div className="mt-3 border rule p-3 font-mono text-xs" style={{ color: "var(--accent-2)" }}>
-            {error}
+            <span className="plaque">{tab === "meals" && buildingMeal ? "New meal" : MODE_TITLES[tab]}</span>
           </div>
         )}
 
+        {error && <div className="mt-3 bg-surface p-3 font-mono text-xs text-danger">{error}</div>}
+
         {tab === "search" && (
-          <div className="mt-4">
-            <div className="flex gap-2">
-              <input
-                value={q}
-                onChange={(e) => { setQ(e.target.value); setPicked(null); setPrefillG(null); }}
-                placeholder="Search 100k+ foods…"
-                className="w-full text-base"
-                autoFocus
-              />
-              <button
-                onClick={() => setScanning(true)}
-                title="Scan barcode"
-                className="shrink-0 border rule px-3 font-mono text-lg"
-              >
-                ▥
-              </button>
-            </div>
-            {picked ? (
-              <QuantityPicker
-                key={picked.id}
-                food={picked}
-                busy={busy}
-                initialGrams={prefillG ?? undefined}
-                onBack={() => { setPicked(null); setPrefillG(null); }}
-                onLog={(opts) => run(() => apiLogFood({ foodId: picked.id, ...opts, slot, date, time: time || undefined }))}
-              />
-            ) : q.trim().length >= 2 ? (
-              <div className="mt-2">
-                {search.data?.map((f) => (
-                  <FoodRow key={f.id} food={f} onPick={pick} />
-                ))}
-                {search.data?.length === 0 && (
-                  <div className="py-8 text-center font-mono text-sm text-muted">
-                    Nothing found — try the New Food tab.
-                  </div>
-                )}
-              </div>
+          <div className="mt-3">
+            {picked && !wide ? (
+              picker
             ) : (
-              <div className="mt-2">
-                <div className="plaque py-2">Recent</div>
-                {recent.data?.map((r) => (
-                  <FoodRow
-                    key={r.food.id}
-                    food={r.food}
-                    portionG={r.lastQuantityG}
-                    onPick={() => pick(r.food, r.lastQuantityG)}
+              <>
+                <label className="flex min-h-[48px] items-center gap-2.5 border rule bg-field px-3 focus-within:border-accent">
+                  <span className="text-muted"><Icon name="search" /></span>
+                  <input
+                    value={q}
+                    onChange={(e) => { setQ(e.target.value); setPicked(null); setPrefillG(null); }}
+                    placeholder="Search 100k+ foods…"
+                    className="w-full !border-0 !bg-transparent !p-0 text-base !outline-none"
+                    autoFocus
                   />
-                ))}
-                {recent.data?.length === 0 && (
-                  <div className="py-8 text-center font-mono text-sm text-muted">
-                    Nothing logged here yet — search to add your first food.
+                </label>
+
+                {q.trim().length >= 2 ? (
+                  <div className="panel mt-2 px-1">
+                    {search.data?.map((f) => (
+                      <FoodRow key={f.id} food={f} onPick={pick} selected={picked?.id === f.id} />
+                    ))}
+                    {search.data?.length === 0 && (
+                      <div className="py-8 text-center text-sm text-muted">Nothing found. Try New food.</div>
+                    )}
                   </div>
+                ) : (
+                  <>
+                    <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+                      {aiOn ? (
+                        <label className={keyCls}>
+                          <Icon name="camera" className="h-5 w-5" />
+                          AI scan
+                          <input
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            className="hidden"
+                            onChange={(e) => {
+                              const files = Array.from(e.target.files ?? []);
+                              e.target.value = "";
+                              goTab("photo");
+                              if (files.length) addPhotos(files);
+                            }}
+                          />
+                        </label>
+                      ) : (
+                        <button onClick={() => goTab("photo")} className={keyCls}>
+                          <Icon name="camera" className="h-5 w-5" />
+                          AI scan
+                        </button>
+                      )}
+                      {aiOn ? (
+                        <label className={keyCls}>
+                          <Icon name="label" className="h-5 w-5" />
+                          Label scan
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = "";
+                              goTab("new");
+                              if (file) scanLabelFile(file);
+                            }}
+                          />
+                        </label>
+                      ) : (
+                        <button onClick={() => goTab("new")} className={keyCls}>
+                          <Icon name="label" className="h-5 w-5" />
+                          Label scan
+                        </button>
+                      )}
+                      <button onClick={() => setScanning(true)} className={keyCls}>
+                        <Icon name="barcode" className="h-5 w-5" />
+                        Barcode
+                      </button>
+                      <button onClick={() => goTab("quick")} className={keyCls}>
+                        <Icon name="bolt" className="h-5 w-5" />
+                        Quick
+                      </button>
+                      <button onClick={() => { goTab("meals"); setBuildingMeal(true); }} className={keyCls}>
+                        <Icon name="stack" className="h-5 w-5" />
+                        New meal
+                      </button>
+                      <button onClick={() => goTab("new")} className={keyCls}>
+                        <Icon name="pen" className="h-5 w-5" />
+                        New food
+                      </button>
+                    </div>
+
+                    {!!meals.data?.length && (
+                      <>
+                        <div className="plaque mb-1.5 mt-4">My meals · tap to log</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {meals.data.slice(0, 6).map((m) => (
+                            <button
+                              key={m.id}
+                              disabled={busy}
+                              onClick={() => run(() => apiLogMeal({ mealId: m.id, slot, date }))}
+                              className="flex min-h-[44px] items-center gap-2 px-3 text-[13px] active:brightness-110"
+                              style={{ background: "color-mix(in oklab, var(--group) 14%, var(--surface))" }}
+                            >
+                              <span className="font-semibold text-group">{m.name}</span>
+                              <span className="font-mono text-xs text-muted">{kcal(m.totals.energyKcal)}</span>
+                            </button>
+                          ))}
+                          <button
+                            onClick={() => goTab("meals")}
+                            className="min-h-[44px] bg-surface px-3 font-mono text-xs text-muted active:bg-raised md:hover:text-ink"
+                          >
+                            All meals ›
+                          </button>
+                        </div>
+                      </>
+                    )}
+
+                    <div className="plaque mb-1.5 mt-4">Recent · last portion</div>
+                    <div className="panel px-1">
+                      {recent.data?.map((r) => (
+                        <FoodRow
+                          key={r.food.id}
+                          food={r.food}
+                          portionG={r.lastQuantityG}
+                          selected={picked?.id === r.food.id}
+                          onPick={() => pick(r.food, r.lastQuantityG)}
+                          onQuickLog={() =>
+                            run(() =>
+                              apiLogFood({ foodId: r.food.id, quantityG: r.lastQuantityG, slot, date, time: time || undefined }),
+                            )
+                          }
+                        />
+                      ))}
+                      {recent.data?.length === 0 && (
+                        <div className="py-8 text-center text-sm text-muted">
+                          Nothing logged here yet. Search to add your first food.
+                        </div>
+                      )}
+                    </div>
+                  </>
                 )}
-              </div>
+              </>
             )}
           </div>
         )}
@@ -736,8 +897,7 @@ export default function AddSheet({
                   }),
                 )
               }
-              className="glow w-full py-2.5 font-display text-sm font-bold uppercase tracking-wider"
-              style={{ background: "var(--accent)", color: "#181614" }}
+              className="btn-primary w-full min-h-[48px] text-sm"
             >
               Log quick entry
             </button>
@@ -914,7 +1074,7 @@ export default function AddSheet({
               <span className="plaque">Tap a meal to log it</span>
               <button
                 onClick={() => setBuildingMeal(true)}
-                className="border rule px-3 py-1.5 font-mono text-xs text-amber active:bg-raised md:hover:glow"
+                className="min-h-[40px] bg-raised px-3 font-mono text-xs text-ink active:bg-strong md:hover:bg-strong"
               >
                 + new meal
               </button>
@@ -1176,13 +1336,22 @@ export default function AddSheet({
                   });
                 })
               }
-              className="glow w-full py-2.5 font-display text-sm font-bold uppercase tracking-wider disabled:opacity-40"
-              style={{ background: "var(--accent)", color: "#181614" }}
+              className="btn-primary w-full min-h-[48px] text-sm disabled:opacity-40"
             >
               {`Create & log ${Math.round(logG * 10) / 10} g`}
             </button>
           </div>
         )}
+      </div>
+      {twoPane && (
+        <aside className="hidden overflow-y-auto bg-surface p-5 md:block">
+          {picker ?? (
+            <div className="grid h-full place-items-center text-center text-sm text-muted">
+              Pick a food to set the amount.
+            </div>
+          )}
+        </aside>
+      )}
       </div>
 
       {scanning && (

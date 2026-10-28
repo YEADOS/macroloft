@@ -156,7 +156,7 @@ function RowEditor({
       <div className="mt-3 flex justify-end gap-1.5">
         <button
           onClick={onRemove}
-          className="border rule px-3 py-2 font-mono text-xs text-muted hover:text-[var(--accent-2)]"
+          className="border rule px-3 py-2 font-mono text-xs text-muted hover:text-[var(--danger)]"
         >
           ✕ Remove
         </button>
@@ -294,7 +294,7 @@ export default function MealBuilder({
       {rows.length > 0 && (
         <>
           <div className="mt-4 flex items-center justify-between gap-3 pb-2">
-            <span className="font-mono text-sm font-semibold text-amber">
+            <span className="font-mono text-sm font-semibold text-accent">
               {kcal(totals.energyKcal)}{" "}
               <span className="text-[11px] font-normal text-muted">kcal</span>
             </span>
@@ -380,7 +380,7 @@ export default function MealBuilder({
       </div>
 
       {error && (
-        <div className="mt-3 font-mono text-xs" style={{ color: "var(--accent-2)" }}>
+        <div className="mt-3 font-mono text-xs" style={{ color: "var(--danger)" }}>
           {error}
         </div>
       )}
@@ -388,8 +388,7 @@ export default function MealBuilder({
       <button
         disabled={busy || !name.trim() || usable.length === 0}
         onClick={save}
-        className="glow mt-4 w-full py-2.5 font-display text-sm font-bold uppercase tracking-wider disabled:opacity-40"
-        style={{ background: "var(--accent)", color: "#181614" }}
+        className="btn-primary mt-4 w-full min-h-[48px] text-sm disabled:opacity-40"
       >
         {busy
           ? "Saving…"
@@ -411,7 +410,7 @@ export default function MealBuilder({
                   })
                 }
                 className="border rule px-3 py-2 font-mono text-xs"
-                style={{ color: "var(--accent-2)", borderColor: "var(--accent-2)" }}
+                style={{ color: "var(--danger)", borderColor: "var(--danger)" }}
               >
                 Delete “{meal.name}”
               </button>
@@ -425,7 +424,7 @@ export default function MealBuilder({
           ) : (
             <button
               onClick={() => setConfirmingDelete(true)}
-              className="border rule px-3 py-2 font-mono text-xs text-muted md:hover:text-[var(--accent-2)]"
+              className="border rule px-3 py-2 font-mono text-xs text-muted md:hover:text-[var(--danger)]"
             >
               ✕ Delete meal
             </button>

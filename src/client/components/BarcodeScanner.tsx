@@ -43,7 +43,7 @@ export default function BarcodeScanner({
         </button>
       </div>
       {error ? (
-        <div className="m-6 border rule p-4 font-mono text-sm text-amber">{error}</div>
+        <div className="m-6 border rule p-4 font-mono text-sm text-accent">{error}</div>
       ) : (
         <div className="relative mx-auto w-full max-w-md flex-1">
           <video ref={videoRef} className="h-full w-full object-cover" />
