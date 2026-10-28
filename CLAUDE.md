@@ -16,7 +16,8 @@ Docker. `docs/PLAN.md` holds the locked decisions; the other docs are the spec:
 - `docs/FOOD-DATA.md` — AFCD + OFF import pipeline and search ranking
 - `docs/MCP-TOOLS.md` — the MCP tool surface
 - `docs/AI-PHOTO.md` — pluggable-LLM photo→macros feature (provider adapters, config, prompt)
-- `docs/UI-THEME.md` — the industrial-loft design system (tokens, type, layout)
+- `docs/UI-THEME.md` — the Spec Sheet design system (tokens, type, layout); the old
+  Industrial Loft UI lives on the `backup/industrial-loft` branch / `ui-industrial-loft-v1` tag
 
 ## Stack (locked)
 
@@ -65,8 +66,9 @@ returns each item's per-100g macros so the editor can re-scale lines locally. It
 `MacroTable.tsx` primitives (`MacroHeader`/`MacroCells`/`SlotTotals`) — so
 per-ingredient and total macros read the same as a diary section. A logged meal
 stays visible as a unit in the diary: entries are grouped by `meal_log_id` and
-labelled with the `meal_name` snapshot, drawn as an indented timber-ruled block
-whose rows are still individually editable. `meal_log_id` is the general
+labelled with the `meal_name` snapshot, drawn as an indented block on an amber rule with a faint tint
+(`.meal-group`), headed by its name, a small kcal total, and photo / delete keys;
+the rows keep the section's columns and are still individually editable. `meal_log_id` is the general
 "logged together" key, not a meals-only field — `logFood` takes it, so a photo
 scan groups through the same `MealGroup` block (see below). Note "new food" (add sheet) is a
 different thing: a custom food you type macros for, not
@@ -76,15 +78,18 @@ The Pepsi Max counter is a tally, not food: `pepsi_days` holds one row per day
 with a can (`services/pepsi.ts`, `GET|POST /api/pepsi`), zero-energy so it never
 touches diary nutrient math, and an emptied day deletes its row so "days with a
 can" stays honest. `components/PepsiCounter.tsx` has both faces — `PepsiRail`
-under the desktop nav links, `PepsiShelf` (mobile-only) under the diary's day
-gauge, where today's cans line up on a timber rule. Both count against the
-client-local date, like diary entries. The can PNG in `client/public/` is cut
+(today's cans) under the desktop nav links, `PepsiStrip` in the diary (under the
+gauge on phone, in the wide-screen side panel), one can image per can beside a
+− / + stepper. Both count against the client-local date, like diary entries. The can PNG in `client/public/` is cut
 out of an Open Food Facts product photo (CC BY-SA).
 
 The unit converter (`pages/Convert.tsx`, `/convert`, kJ↔kcal · lb↔kg · in↔mm)
-deliberately has **no mobile tab** — the bottom bar is already full at six — so
-it's reached from the desktop rail's secondary links and a row at the top of
-Settings. Pairs are declared in `lib/convert.ts` (`CONVERSIONS`); adding one is
+deliberately has **no mobile tab** — the phone bar is Diary · Foods · + · Progress ·
+More — so it's reached from the More page (`pages/More.tsx`, which also holds
+Targets, Settings, Features and the theme switch) and the desktop rail's
+secondary links. Progress (`pages/Progress.tsx`) is Insights + Weight as two
+tabs; `/insights` and `/weight` redirect to it. The phone's centre + links to
+`/?log=1`, which opens the add sheet aimed at the section for the time of day. Pairs are declared in `lib/convert.ts` (`CONVERSIONS`); adding one is
 a table entry, not a new form.
 
 AI photo estimation is **itemized**: one photo comes back as one row per
