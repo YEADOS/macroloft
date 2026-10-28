@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
+import { format, parseISO } from "date-fns";
 import { DEFAULT_SLOTS } from "@shared/nutrition";
 import {
   apiCreateSlot,
@@ -18,18 +20,27 @@ import { useQueryClient } from "@tanstack/react-query";
 import DayGauge from "../components/DayGauge";
 import AddSheet from "../components/AddSheet";
 import Plant from "../components/Plant";
-import { MacroCells, MacroHeader, SlotTotals, type NutrMode } from "../components/MacroTable";
+import Icon from "../components/Icon";
+import { KCAL_CELL, MacroCells, MacroHeader, SlotTotals, type NutrMode } from "../components/MacroTable";
 import MealBuilder, { itemFromEntry, type BuilderItem } from "../components/MealBuilder";
-import { PepsiShelf } from "../components/PepsiCounter";
+import { PepsiStrip } from "../components/PepsiCounter";
 import DiaryTimeline from "../components/DiaryTimeline";
 
 type DiaryView = "list" | "timeline";
+type AddStart = "search" | "photo" | "barcode";
 
 export type { NutrMode };
 
 const isDefaultSlot = (name: string) => (DEFAULT_SLOTS as readonly string[]).includes(name);
 // Breakfast → lunch → dinner hold their order; everything else moves around them.
 const isCoreSlot = (name: string) => ["breakfast", "lunch", "dinner"].includes(name);
+
+/** The section a "log something" tap most likely means, by the clock. */
+function slotForNow(slots: DiarySlot[]): string {
+  const h = new Date().getHours();
+  const guess = h < 11 ? "breakfast" : h < 15 ? "lunch" : h < 21 ? "dinner" : "snacks";
+  return slots.find((s) => s.name === guess)?.name ?? slots[0]?.name ?? "snacks";
+}
 
 /** Inline editor opened by tapping a row: quantity (grams or servings), move, delete. */
 function EntryEditor({
@@ -67,7 +78,7 @@ function EntryEditor({
   };
 
   return (
-    <div className="mb-2 border rule bg-surface p-3">
+    <div className="mb-2 bg-raised p-3">
       {entry.kind === "food" && entry.quantityG != null && (
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1">
@@ -112,7 +123,7 @@ function EntryEditor({
           </label>
           <div className="ml-auto text-right font-mono text-xs text-muted">
             <div className="text-base text-ink">{kcal(entry.energyKcal * ratio)} kcal</div>
-            {serving ? `= ${g(newGrams)}g` : " "}
+            {serving ? `= ${g(newGrams)}g` : " "}
           </div>
         </div>
       )}
@@ -151,14 +162,14 @@ function EntryEditor({
               <button
                 disabled={busy}
                 onClick={() => act(() => apiDeleteEntry(entry.id))}
-                className="border rule px-3 py-2 font-mono text-xs"
-                style={{ color: "var(--accent-2)", borderColor: "var(--accent-2)" }}
+                className="min-h-[44px] border px-3 font-mono text-xs text-danger"
+                style={{ borderColor: "var(--danger)" }}
               >
                 Delete
               </button>
               <button
                 onClick={() => setConfirming(false)}
-                className="border rule px-3 py-2 font-mono text-xs text-muted"
+                className="min-h-[44px] bg-surface px-3 font-mono text-xs text-muted"
               >
                 Cancel
               </button>
@@ -167,21 +178,20 @@ function EntryEditor({
             <>
               <button
                 onClick={() => setConfirming(true)}
-                className="border rule px-3 py-2 font-mono text-xs text-muted hover:text-[var(--accent-2)]"
+                className="min-h-[44px] bg-surface px-3 font-mono text-xs text-muted md:hover:text-danger"
               >
-                ✕ Delete
+                Delete
               </button>
               {changed ? (
                 <button
                   disabled={busy}
                   onClick={() => act(() => apiUpdateEntry(entry.id, { quantityG: newGrams }))}
-                  className="px-4 py-2 font-display text-xs font-bold uppercase tracking-wider"
-                  style={{ background: "var(--accent)", color: "#181614" }}
+                  className="btn-primary min-h-[44px] px-4 text-sm"
                 >
                   Save
                 </button>
               ) : (
-                <button onClick={onClose} className="border rule px-3 py-2 font-mono text-xs text-muted">
+                <button onClick={onClose} className="min-h-[44px] bg-surface px-3 font-mono text-xs text-muted">
                   Close
                 </button>
               )}
@@ -195,6 +205,17 @@ function EntryEditor({
 
 /** Quick entries point at no food, so they can't become meal ingredients. */
 const isSelectable = (e: Entry) => e.kind === "food" && e.foodId != null && !!e.quantityG;
+
+const amountLabel = (e: Entry) => (e.kind === "food" ? `${g(e.quantityG ?? 0)} g` : "quick entry");
+
+const macroSource = (e: Entry) => ({
+  proteinG: e.proteinG,
+  carbsG: e.carbsG,
+  fatG: e.fatG,
+  fibreG: e.fibreG ?? 0,
+  sugarsG: e.sugarsG ?? 0,
+  sodiumMg: e.sodiumMg ?? 0,
+});
 
 function EntryRow({
   entry,
@@ -227,17 +248,17 @@ function EntryRow({
           setOpen(!open);
         }}
         disabled={selecting && !selectable}
-        className={`flex min-h-[48px] w-full items-center justify-between gap-3 py-2.5 text-left active:bg-raised ${
-          open ? "bg-raised/50" : ""
+        className={`-mx-2 flex min-h-[48px] w-[calc(100%+1rem)] items-center justify-between gap-3 px-2 py-2 text-left active:bg-raised md:hover:bg-raised/60 ${
+          open ? "bg-raised/60" : ""
         } ${selecting && !selectable ? "opacity-40" : ""}`}
       >
         {selecting && (
           <span
             aria-hidden
-            className="flex h-6 w-6 shrink-0 items-center justify-center border rule font-mono text-xs leading-none"
+            className="flex h-6 w-6 shrink-0 items-center justify-center border border-strong font-mono text-xs leading-none"
             style={
               selected
-                ? { background: "var(--accent)", borderColor: "var(--accent)", color: "#181614" }
+                ? { background: "var(--accent)", borderColor: "var(--accent)", color: "var(--on-accent)" }
                 : undefined
             }
           >
@@ -246,23 +267,12 @@ function EntryRow({
         )}
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm">{entry.label ?? entry.foodName ?? "…"}</div>
-          <div className="font-mono text-[11px] text-muted">
-            {entry.kind === "food" ? `${g(entry.quantityG ?? 0)} g` : "quick entry"}
-          </div>
+          <div className="text-xs text-muted md:hidden">{amountLabel(entry)}</div>
         </div>
+        <span className="hidden w-36 shrink-0 truncate text-xs text-muted md:block">{amountLabel(entry)}</span>
         <div className="flex shrink-0 items-baseline gap-3">
-          <MacroCells
-            t={{
-              proteinG: entry.proteinG,
-              carbsG: entry.carbsG,
-              fatG: entry.fatG,
-              fibreG: entry.fibreG ?? 0,
-              sugarsG: entry.sugarsG ?? 0,
-              sodiumMg: entry.sodiumMg ?? 0,
-            }}
-            mode={mode}
-          />
-          <span className="w-11 text-right font-mono text-sm">{kcal(entry.energyKcal)}</span>
+          <MacroCells t={macroSource(entry)} mode={mode} />
+          <span className={`${KCAL_CELL} font-mono text-[13px] font-medium`}>{kcal(entry.energyKcal)}</span>
         </div>
       </button>
       {open && !selecting && (
@@ -303,10 +313,10 @@ function groupEntries(entries: Entry[]): Block[] {
 }
 
 /**
- * The meal wrapper: timber rule + indent, so the rows read as one logged meal
- * — or as the components of one photo scan, which are logged the same way.
- * The right padding pulls the numbers off the tinted edge — meal rows sit a
- * few pixels inside the section's columns on purpose.
+ * A logged meal or photo scan: indented on an amber rule with a faint tint, so
+ * its rows read as one unit while keeping the section's columns at the right
+ * edge. The header carries only the group's kcal — small and muted, so it never
+ * competes with the section total — plus the photo (scans) and delete keys.
  */
 function MealGroup({
   name,
@@ -327,20 +337,14 @@ function MealGroup({
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [showPhoto, setShowPhoto] = useState(false);
-  const total = entries.reduce((n, e) => n + e.energyKcal, 0);
   const mealLogId = entries[0]?.mealLogId;
+  const total = entries.reduce((n, e) => n + e.energyKcal, 0);
+  const key = "grid h-10 w-10 shrink-0 place-items-center text-muted active:text-ink md:hover:text-ink";
+
   return (
-    <div
-      className="border-l-2 pb-1.5 pl-3 pr-2"
-      style={{
-        borderColor: "var(--timber)",
-        background: "color-mix(in oklab, var(--surface-raised) 45%, transparent)",
-      }}
-    >
-      <div className="flex items-center justify-between gap-2 pt-2">
-        <span className="plaque min-w-0 truncate" style={{ color: "var(--timber)" }}>
-          {hasPhoto ? "☐" : "▤"} {name}
-        </span>
+    <div className="meal-group relative -mx-2 my-1 py-0.5 pl-[18px] pr-2">
+      <div className="flex min-h-[44px] items-center gap-2">
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold text-group">{name}</span>
         {confirming ? (
           <span className="flex shrink-0 items-center gap-1.5">
             <button
@@ -355,63 +359,63 @@ function MealGroup({
                   setConfirming(false);
                 }
               }}
-              className="border rule px-2.5 py-1.5 font-mono text-[11px]"
-              style={{ color: "var(--accent-2)", borderColor: "var(--accent-2)" }}
+              className="min-h-[40px] border px-3 font-mono text-xs text-danger"
+              style={{ borderColor: "var(--danger)" }}
             >
-              delete all {entries.length}
+              Delete all {entries.length}
             </button>
-            <button
-              onClick={() => setConfirming(false)}
-              className="border rule px-2.5 py-1.5 font-mono text-[11px] text-muted"
-            >
-              keep
+            <button onClick={() => setConfirming(false)} className="min-h-[40px] bg-raised px-3 font-mono text-xs text-muted">
+              Keep
             </button>
           </span>
         ) : (
-          <span className="flex shrink-0 items-center gap-2">
-            <span className="font-mono text-[11px] text-muted">
-              {entries.length} item{entries.length === 1 ? "" : "s"} · {kcal(total)} kcal
+          <>
+            <span className="shrink-0 font-mono text-[11.5px] text-muted">
+              {entries.length} item{entries.length === 1 ? "" : "s"} · <span className="font-medium text-ink">{kcal(total)}</span> kcal
             </span>
             {hasPhoto && (
               <button
                 onClick={() => setShowPhoto((v) => !v)}
                 aria-expanded={showPhoto}
-                title={showPhoto ? "Hide the photo" : `See the photo logged as ${name}`}
-                className="-my-1 border rule px-2.5 py-2 font-mono text-[11px] text-muted md:hover:text-ink"
+                aria-label={showPhoto ? "Hide the photo" : `See the photo logged as ${name}`}
+                title={showPhoto ? "Hide the photo" : "See the photo"}
+                className={`${key} ${showPhoto ? "!text-ink" : ""}`}
               >
-                {showPhoto ? "▾ photo" : "▸ photo"}
+                <Icon name="camera" className="h-[18px] w-[18px]" />
               </button>
             )}
             {!selecting && (
               <button
                 onClick={() => setConfirming(true)}
-                title={`Remove all of ${name} from the diary`}
-                className="-mr-1 px-1.5 py-1.5 font-mono text-[11px] text-muted md:hover:text-[var(--accent-2)]"
+                aria-label={`Remove all of ${name} from the diary`}
+                title={`Remove all of ${name}`}
+                className={`${key} -mr-1 md:hover:!text-danger`}
               >
-                ✕
+                <Icon name="x" className="h-[18px] w-[18px]" />
               </button>
             )}
-          </span>
+          </>
         )}
       </div>
+
       {showPhoto && mealLogId && (
         <a
           href={scanPhotoUrl(mealLogId)}
           target="_blank"
           rel="noreferrer"
           title="Open the full-size photo"
-          className="mt-2 block border rule"
+          className="mb-2 block bg-raised"
         >
           <img
             src={scanPhotoUrl(mealLogId)}
             alt={`The photo logged as ${name}`}
             loading="lazy"
             className="max-h-72 w-full object-contain"
-            style={{ background: "var(--surface)" }}
           />
         </a>
       )}
-      <div className="divide-y divide-[var(--line)]/50">{children}</div>
+
+      {children}
     </div>
   );
 }
@@ -426,14 +430,14 @@ function AddSection({ onCreated }: { onCreated: (slot: DiarySlot) => void }) {
     return (
       <button
         onClick={() => setOpen(true)}
-        className="mt-6 w-full border border-dashed rule py-3 font-mono text-xs text-muted hover:text-ink"
+        className="mt-3 min-h-[48px] w-full border border-dashed border-strong font-mono text-xs uppercase tracking-[0.08em] text-muted hover:text-ink"
       >
-        + section
+        + Section
       </button>
     );
 
   return (
-    <div className="mt-4 border rule bg-surface p-3">
+    <div className="panel mt-3 p-3">
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="plaque">New section</span>
@@ -468,29 +472,185 @@ function AddSection({ onCreated }: { onCreated: (slot: DiarySlot) => void }) {
                 setError((e as Error).message);
               }
             }}
-            className="px-4 py-2 font-display text-xs font-bold uppercase tracking-wider disabled:opacity-40"
-            style={{ background: "var(--accent)", color: "#181614" }}
+            className="btn-primary min-h-[44px] px-4 text-sm disabled:opacity-40"
           >
             Create
           </button>
           <button
             onClick={() => { setOpen(false); setError(null); }}
-            className="border rule px-3 py-2 font-mono text-xs text-muted"
+            className="min-h-[44px] bg-raised px-3 font-mono text-xs text-muted"
           >
             Cancel
           </button>
         </div>
       </div>
-      {error && (
-        <div className="mt-2 font-mono text-xs" style={{ color: "var(--accent-2)" }}>{error}</div>
+      {error && <div className="mt-2 font-mono text-xs text-danger">{error}</div>}
+    </div>
+  );
+}
+
+/** Open the browser's date picker on a hidden input (focus as the fallback). */
+const openPicker = (el: HTMLInputElement | null) => {
+  if (!el) return;
+  try {
+    el.showPicker();
+  } catch {
+    el.focus();
+  }
+};
+
+/**
+ * The day switcher. Phone: one centred pill — ‹ [Today · Tue 27 Oct ▾] › — tap
+ * the date for the calendar. Desktop: the drawing-sheet title with ‹ › and a
+ * calendar key.
+ */
+function DateBar({ date, onChange }: { date: string; onChange: (d: string) => void }) {
+  // One hidden input per layout: the other layout's is display:none, and a
+  // picker can't open from a hidden element.
+  const phonePicker = useRef<HTMLInputElement>(null);
+  const deskPicker = useRef<HTMLInputElement>(null);
+  const label = humanDate(date);
+  const short = format(parseISO(date), "EEE d MMM");
+  const stamp = format(parseISO(date), "EEE d MMM yyyy");
+  const arrow = "grid h-11 w-11 shrink-0 place-items-center text-muted active:text-ink md:hover:text-ink";
+  const hidden = (ref: React.RefObject<HTMLInputElement | null>) => (
+    <input
+      ref={ref}
+      type="date"
+      value={date}
+      tabIndex={-1}
+      aria-hidden
+      onChange={(e) => e.target.value && onChange(e.target.value)}
+      className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
+    />
+  );
+  return (
+    <>
+      {/* phone */}
+      <div className="flex w-full items-center gap-1 md:hidden">
+        <button onClick={() => onChange(shiftDate(date, -1))} aria-label="Previous day" className={`panel ${arrow}`}>
+          <Icon name="left" className="h-5 w-5" />
+        </button>
+        <span className="relative min-w-0 flex-1">
+          <button
+            onClick={() => openPicker(phonePicker.current)}
+            aria-label={`${stamp} — pick a date`}
+            className="panel flex min-h-[44px] w-full items-center justify-center gap-1.5 px-3 text-[15px] active:bg-raised"
+          >
+            <span className="truncate">
+              <span className="font-semibold">{label}</span>
+              {label !== short && <span className="text-muted"> · {short}</span>}
+            </span>
+            <Icon name="down" className="h-4 w-4 text-muted" />
+          </button>
+          {hidden(phonePicker)}
+        </span>
+        <button onClick={() => onChange(shiftDate(date, 1))} aria-label="Next day" className={`panel ${arrow}`}>
+          <Icon name="right" className="h-5 w-5" />
+        </button>
+      </div>
+
+      {/* desktop */}
+      <div className="hidden min-w-0 items-center gap-1 md:flex">
+        <button onClick={() => onChange(shiftDate(date, -1))} aria-label="Previous day" className={arrow}>
+          <Icon name="left" className="h-5 w-5" />
+        </button>
+        <div className="min-w-0 px-1">
+          <div className="plaque truncate">Diary · {stamp}</div>
+          <h1 className="truncate font-display text-2xl font-bold leading-tight tracking-tight">{label}</h1>
+        </div>
+        <button onClick={() => onChange(shiftDate(date, 1))} aria-label="Next day" className={arrow}>
+          <Icon name="right" className="h-5 w-5" />
+        </button>
+        <span className="relative shrink-0">
+          <button onClick={() => openPicker(deskPicker.current)} aria-label="Pick a date" className={arrow}>
+            <Icon name="calendar" className="h-5 w-5" />
+          </button>
+          {hidden(deskPicker)}
+        </span>
+      </div>
+    </>
+  );
+}
+
+/**
+ * The diary's switches, all on screen, as big keys like the add sheet's: the
+ * view (List / Timeline), which numbers (Macros / Fibre · Na — in Timeline it
+ * still switches the gauge), and Select → meal for the list.
+ */
+function DiaryTools({
+  view,
+  mode,
+  selecting,
+  onView,
+  onMode,
+  onSelect,
+}: {
+  view: DiaryView;
+  mode: NutrMode;
+  selecting: boolean;
+  onView: (v: DiaryView) => void;
+  onMode: (m: NutrMode) => void;
+  onSelect: () => void;
+}) {
+  const key = (on: boolean) =>
+    `min-h-[48px] px-2 text-[13px] ${
+      on ? "panel font-medium text-ink shadow-[inset_0_-2px_0_var(--accent)]" : "panel text-muted active:bg-raised md:hover:text-ink"
+    }`;
+  return (
+    <div className="grid gap-1.5 md:flex md:flex-wrap md:items-center">
+      <div className="grid grid-cols-4 gap-1.5 md:flex md:gap-1">
+        <button onClick={() => onView("list")} className={`${key(view === "list")} md:px-4`}>
+          List
+        </button>
+        <button onClick={() => onView("timeline")} className={`${key(view === "timeline")} md:px-4`}>
+          Timeline
+        </button>
+        <button onClick={() => onMode("macros")} className={`${key(mode === "macros")} md:ml-2 md:px-4`}>
+          Macros
+        </button>
+        <button onClick={() => onMode("nutrients")} title="Fibre · sugar · sodium" className={`${key(mode === "nutrients")} md:px-4`}>
+          Fibre · Na
+        </button>
+      </div>
+      {view === "list" && (
+        <button
+          onClick={onSelect}
+          title="Pick logged foods and save them as a meal — on a desktop, shift-click a row to start"
+          className={`flex items-center justify-center gap-2 md:ml-2 md:px-4 ${key(selecting)}`}
+        >
+          <Icon name={selecting ? "x" : "check"} />
+          {selecting ? "Cancel select" : "Select → meal"}
+        </button>
       )}
+    </div>
+  );
+}
+
+/** Log actions for the desktop side panel. */
+function QuickLog({ onLog }: { onLog: (start: AddStart) => void }) {
+  const btn = "flex min-h-[44px] items-center gap-2.5 px-3.5 text-sm";
+  return (
+    <div className="grid gap-1.5">
+      <button onClick={() => onLog("search")} className={`btn-primary ${btn}`}>
+        <Icon name="search" />
+        Log food
+      </button>
+      <button onClick={() => onLog("photo")} className={`panel ${btn} md:hover:bg-raised`}>
+        <Icon name="camera" />
+        Scan a photo
+      </button>
+      <button onClick={() => onLog("barcode")} className={`panel ${btn} md:hover:bg-raised`}>
+        <Icon name="barcode" />
+        Scan a barcode
+      </button>
     </div>
   );
 }
 
 export default function Diary() {
   const [date, setDate] = useState(todayStr());
-  const [adding, setAdding] = useState<string | null>(null);
+  const [adding, setAdding] = useState<{ slot: string; start: AddStart } | null>(null);
   const [mode, setMode] = useState<NutrMode>(
     () => (localStorage.getItem("nutrMode") as NutrMode) ?? "macros",
   );
@@ -509,6 +669,7 @@ export default function Diary() {
   // Last row picked — the other end of a shift-click range.
   const [anchor, setAnchor] = useState<number | null>(null);
   const [mealDraft, setMealDraft] = useState<{ name: string; items: BuilderItem[] } | null>(null);
+  const [params, setParams] = useSearchParams();
   const day = useDay(date);
   const qc = useQueryClient();
   const refresh = () => {
@@ -539,6 +700,16 @@ export default function Diary() {
           .map((e) => e.slot),
       ]
     : [];
+
+  const logNow = (start: AddStart = "search") => setAdding({ slot: slotForNow(slotList), start });
+
+  // The phone's centre Log key links here with ?log=1.
+  useEffect(() => {
+    if (params.get("log") !== "1" || !day.data) return;
+    setDate(todayStr());
+    setAdding({ slot: slotForNow(day.data.slotList), start: "search" });
+    setParams({}, { replace: true });
+  }, [params, day.data, setParams]);
 
   /** Every selectable row of the day, in the order they're rendered. */
   const selectableIds = () =>
@@ -599,273 +770,225 @@ export default function Diary() {
     stopSelecting();
   };
 
+  const tools = (
+    <DiaryTools
+      view={view}
+      mode={mode}
+      selecting={selecting}
+      onView={setViewPersist}
+      onMode={setModePersist}
+      onSelect={() => (selecting ? stopSelecting() : setSelecting(true))}
+    />
+  );
+
+  const summary = day.data && (
+    <>
+      <DayGauge day={day.data} mode={mode} />
+      <PepsiStrip date={date} />
+    </>
+  );
+
   return (
     // Extra bottom room while the selection bar floats over the page.
-    <div className={selecting ? "pb-20" : undefined}>
-      <header className="mb-8 flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="plaque">Diary</div>
-          <h1 className="truncate font-display text-3xl font-black tracking-tight">
-            {humanDate(date)}
-          </h1>
-        </div>
-        <div className="flex shrink-0 items-center gap-1 font-mono text-sm">
-          <button
-            onClick={() => setDate(shiftDate(date, -1))}
-            className="border rule px-4 py-2 active:bg-raised md:hover:bg-raised"
-          >
-            ‹
-          </button>
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => e.target.value && setDate(e.target.value)}
-            className="!py-1.5 text-xs"
-          />
-          <button
-            onClick={() => setDate(shiftDate(date, 1))}
-            className="border rule px-4 py-2 active:bg-raised md:hover:bg-raised"
-          >
-            ›
-          </button>
-        </div>
-      </header>
+    <div className={`lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-8 ${selecting ? "pb-20" : ""}`}>
+      <div className="min-w-0">
+        <header className="mb-3 flex items-center justify-between gap-2">
+          <DateBar date={date} onChange={setDate} />
+        </header>
+        {day.data && <div className="mb-3 hidden md:block">{tools}</div>}
 
-      {day.data && <DayGauge day={day.data} mode={mode} />}
+        {/* phone and narrow screens: the gauge leads; wide screens move it to the side panel */}
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2 lg:hidden">{summary}</div>
 
-      {/* Desktop keeps its can in the rail; mobile gets the shelf. */}
-      <PepsiShelf date={date} />
+        {day.data && <div className="mt-3.5 md:hidden">{tools}</div>}
 
-      {day.data && (
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex border rule font-mono text-[11px]">
-              {(
-                [
-                  ["list", "List"],
-                  ["timeline", "Timeline"],
-                ] as [DiaryView, string][]
-              ).map(([v, label]) => (
-                <button
-                  key={v}
-                  onClick={() => setViewPersist(v)}
-                  className={`px-3 py-1.5 ${view === v ? "bg-raised text-ink" : "text-muted"}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {view === "list" && (
-              <button
-                title="Pick logged foods and save them as a meal — on a desktop, shift-click a row to start"
-                onClick={() => (selecting ? stopSelecting() : setSelecting(true))}
-                className={`border rule px-3 py-1.5 font-mono text-[11px] ${
-                  selecting ? "bg-raised text-ink" : "text-muted active:bg-raised md:hover:text-ink"
-                }`}
-              >
-                {selecting ? "✕ Cancel select" : "☑ Select → meal"}
-              </button>
+        {day.data && view === "timeline" && (
+          <>
+            <DiaryTimeline
+              entries={slotList.flatMap((s) => day.data!.slots[s.name] ?? [])}
+              onPick={(entry) => setEditing(entry)}
+            />
+            {editing && (
+              <div className="mt-4">
+                <EntryEditor
+                  entry={editing}
+                  slots={slotList}
+                  onClose={() => setEditing(null)}
+                  onChanged={refresh}
+                />
+              </div>
+            )}
+          </>
+        )}
+
+        {day.data && view === "list" && (
+          <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-2.5 md:mt-0">
+            {slotList.map((slot, i) => {
+              const entries = day.data!.slots[slot.name] ?? [];
+              const t = day.data!.slotTotals[slot.name];
+              const removable = !isDefaultSlot(slot.name) && entries.length === 0 && slot.id > 0;
+              // Move relative to the neighbour on screen, not a hidden one-off between.
+              const above = slotList.slice(0, i).reverse().find((s) => s.id > 0);
+              const below = slotList.slice(i + 1).find((s) => s.id > 0);
+              const movable = !isCoreSlot(slot.name) && slot.id > 0 && !selecting;
+              const move = async (anchor: DiarySlot, where: "before" | "after") => {
+                await apiMoveSlot(slot.id, anchor.id, where);
+                refresh();
+              };
+              return (
+                <section key={slot.name} className="panel px-3.5 pb-2.5 pt-2.5">
+                  <div className="flex items-center gap-2">
+                    <h2 className="flex min-w-0 flex-1 items-center gap-2 font-mono text-[12.5px] font-medium uppercase tracking-[0.1em]">
+                      <span aria-hidden className="h-[2px] w-2.5 shrink-0 bg-accent" />
+                      <span className="truncate">{slot.name}</span>
+                      {removable && (
+                        <button
+                          onClick={async () => {
+                            await apiDeleteSlot(slot.id);
+                            setEphemeral((e) => e.filter((s) => s.slot.id !== slot.id));
+                            refresh();
+                          }}
+                          title={`Remove ${slot.name}`}
+                          className="px-1.5 py-2 font-sans text-[11px] normal-case tracking-normal text-muted hover:text-danger"
+                        >
+                          remove
+                        </button>
+                      )}
+                    </h2>
+                    {selecting ? (
+                      (() => {
+                        const ids = entries.filter(isSelectable).map((e) => e.id);
+                        const allOn = ids.length > 0 && ids.every((id) => selected.includes(id));
+                        return (
+                          <button
+                            disabled={ids.length === 0}
+                            onClick={() =>
+                              setSelected((s) =>
+                                allOn
+                                  ? s.filter((id) => !ids.includes(id))
+                                  : [...new Set([...s, ...ids])],
+                              )
+                            }
+                            className="min-h-[40px] bg-raised px-3 font-mono text-xs text-muted disabled:opacity-30 md:hover:text-ink"
+                          >
+                            {allOn ? "none" : "all"}
+                          </button>
+                        );
+                      })()
+                    ) : (
+                      <div className="flex items-center gap-1">
+                        {movable && (
+                          <>
+                            <button
+                              disabled={!above}
+                              onClick={() => above && move(above, "before")}
+                              title={`Move ${slot.name} up`}
+                              className="h-11 w-9 font-mono text-sm text-muted disabled:opacity-25 active:bg-raised md:hover:text-ink"
+                            >
+                              ↑
+                            </button>
+                            <button
+                              disabled={!below}
+                              onClick={() => below && move(below, "after")}
+                              title={`Move ${slot.name} down`}
+                              className="h-11 w-9 font-mono text-sm text-muted disabled:opacity-25 active:bg-raised md:hover:text-ink"
+                            >
+                              ↓
+                            </button>
+                          </>
+                        )}
+                        <button
+                          onClick={() => setAdding({ slot: slot.name, start: "search" })}
+                          aria-label={`Add to ${slot.name}`}
+                          className="grid h-11 w-11 place-items-center bg-raised text-ink active:bg-strong md:hover:bg-strong"
+                        >
+                          <Icon name="plus" className="h-[18px] w-[18px]" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  {entries.length > 0 && t ? (
+                    <>
+                      <div className="mt-2.5 flex items-center justify-between gap-3">
+                        <SlotTotals t={t} mode={mode} />
+                        <span className="shrink-0 font-display text-[22px] font-bold leading-none tracking-tight">
+                          {kcal(t.energyKcal)}
+                          <span className="ml-1 font-sans text-[11px] font-normal tracking-normal text-muted">kcal</span>
+                        </span>
+                      </div>
+                      <MacroHeader mode={mode} amount />
+                      {groupEntries(entries).map((block) =>
+                        block.kind === "entry" ? (
+                          row(block.entry)
+                        ) : (
+                          <MealGroup
+                            key={block.key}
+                            name={block.name}
+                            entries={block.entries}
+                            selecting={selecting}
+                            hasPhoto={day.data!.photoLogIds.includes(block.key)}
+                            onDeleted={refresh}
+                          >
+                            {block.entries.map(row)}
+                          </MealGroup>
+                        ),
+                      )}
+                    </>
+                  ) : (
+                    <div className="pb-1.5 pt-1 text-[13px] text-muted">Nothing logged yet.</div>
+                  )}
+                </section>
+              );
+            })}
+
+            <AddSection
+              onCreated={(slot) => {
+                if (!slot.permanent) setEphemeral((e) => [...e, { slot, forDate: date }]);
+                refresh();
+              }}
+            />
+
+            {Object.values(day.data.slots).every((s) => s.length === 0) && (
+              <div className="flex flex-col items-center py-8 text-center">
+                <Plant className="h-24 w-24" />
+                <div className="mt-3 text-sm text-muted">
+                  Nothing logged {humanDate(date).toLowerCase()}. Tap + on a section to add food.
+                </div>
+              </div>
             )}
           </div>
-          {view === "list" && (
-            <div className="inline-flex border rule font-mono text-[11px]">
-              {(
-                [
-                  ["macros", "Macros"],
-                  ["nutrients", "Fibre · Sugar · Sodium"],
-                ] as [NutrMode, string][]
-              ).map(([m, label]) => (
-                <button
-                  key={m}
-                  onClick={() => setModePersist(m)}
-                  className={`px-3 py-1.5 ${
-                    mode === m ? "bg-raised text-ink" : "text-muted"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
+        )}
+      </div>
+
+      {/* wide screens: the day's numbers and log actions stay put while the list scrolls */}
+      <aside className="hidden lg:block">
+        <div className="sticky top-8 grid grid-cols-[minmax(0,1fr)] gap-2.5">
+          {summary}
+          <QuickLog onLog={logNow} />
         </div>
-      )}
-
-      {day.data && view === "timeline" && (
-        <>
-          <DiaryTimeline
-            entries={slotList.flatMap((s) => day.data!.slots[s.name] ?? [])}
-            onPick={(entry) => setEditing(entry)}
-          />
-          {editing && (
-            <div className="mt-4">
-              <EntryEditor
-                entry={editing}
-                slots={slotList}
-                onClose={() => setEditing(null)}
-                onChanged={refresh}
-              />
-            </div>
-          )}
-        </>
-      )}
-
-      {day.data && view === "list" && (
-        <div className="mt-3">
-          {slotList.map((slot, i) => {
-            const entries = day.data!.slots[slot.name] ?? [];
-            const t = day.data!.slotTotals[slot.name];
-            const removable = !isDefaultSlot(slot.name) && entries.length === 0 && slot.id > 0;
-            // Move relative to the neighbour on screen, not a hidden one-off between.
-            const above = slotList.slice(0, i).reverse().find((s) => s.id > 0);
-            const below = slotList.slice(i + 1).find((s) => s.id > 0);
-            const movable = !isCoreSlot(slot.name) && slot.id > 0 && !selecting;
-            const move = async (anchor: DiarySlot, where: "before" | "after") => {
-              await apiMoveSlot(slot.id, anchor.id, where);
-              refresh();
-            };
-            return (
-              <section key={slot.name} className="border-b rule py-6">
-                <div className="flex items-center justify-between gap-3">
-                  <h2 className="flex items-center gap-2.5 font-display text-base font-black uppercase tracking-wider">
-                    {slot.name}
-                    {removable && (
-                      <button
-                        onClick={async () => {
-                          await apiDeleteSlot(slot.id);
-                          setEphemeral((e) => e.filter((s) => s.slot.id !== slot.id));
-                          refresh();
-                        }}
-                        title={`Remove ${slot.name}`}
-                        className="font-sans text-[11px] font-normal normal-case tracking-normal text-muted hover:text-[var(--accent-2)]"
-                      >
-                        remove
-                      </button>
-                    )}
-                  </h2>
-                  {selecting ? (
-                    (() => {
-                      const ids = entries.filter(isSelectable).map((e) => e.id);
-                      const allOn = ids.length > 0 && ids.every((id) => selected.includes(id));
-                      return (
-                        <button
-                          disabled={ids.length === 0}
-                          onClick={() =>
-                            setSelected((s) =>
-                              allOn
-                                ? s.filter((id) => !ids.includes(id))
-                                : [...new Set([...s, ...ids])],
-                            )
-                          }
-                          className="border rule px-3 py-1.5 font-mono text-xs text-muted disabled:opacity-30 active:bg-raised md:hover:text-ink"
-                        >
-                          {allOn ? "none" : "all"}
-                        </button>
-                      );
-                    })()
-                  ) : (
-                    <div className="flex items-center gap-1">
-                      {movable && (
-                        <>
-                          <button
-                            disabled={!above}
-                            onClick={() => above && move(above, "before")}
-                            title={`Move ${slot.name} up`}
-                            className="h-11 w-10 font-mono text-sm text-muted disabled:opacity-25 active:bg-raised md:hover:text-ink"
-                          >
-                            ↑
-                          </button>
-                          <button
-                            disabled={!below}
-                            onClick={() => below && move(below, "after")}
-                            title={`Move ${slot.name} down`}
-                            className="h-11 w-10 font-mono text-sm text-muted disabled:opacity-25 active:bg-raised md:hover:text-ink"
-                          >
-                            ↓
-                          </button>
-                        </>
-                      )}
-                      <button
-                        onClick={() => setAdding(slot.name)}
-                        className="ml-1 border rule px-3.5 py-1.5 font-mono text-sm text-amber active:bg-raised md:hover:glow"
-                      >
-                        +
-                      </button>
-                    </div>
-                  )}
-                </div>
-                {entries.length > 0 && t && (
-                  <div className="mt-3 flex items-center justify-between gap-3 pb-2">
-                    <span className="font-mono text-sm font-semibold text-amber">
-                      {kcal(t.energyKcal)}{" "}
-                      <span className="text-[11px] font-normal text-muted">kcal</span>
-                    </span>
-                    <SlotTotals t={t} mode={mode} />
-                  </div>
-                )}
-                <div className="mt-2 divide-y divide-[var(--line)]/50">
-                  {entries.length > 0 && <MacroHeader mode={mode} />}
-                  {groupEntries(entries).map((block) =>
-                    block.kind === "entry" ? (
-                      row(block.entry)
-                    ) : (
-                      <MealGroup
-                        key={block.key}
-                        name={block.name}
-                        entries={block.entries}
-                        selecting={selecting}
-                        hasPhoto={day.data!.photoLogIds.includes(block.key)}
-                        onDeleted={refresh}
-                      >
-                        {block.entries.map(row)}
-                      </MealGroup>
-                    ),
-                  )}
-                </div>
-              </section>
-            );
-          })}
-
-          <AddSection
-            onCreated={(slot) => {
-              if (!slot.permanent) setEphemeral((e) => [...e, { slot, forDate: date }]);
-              refresh();
-            }}
-          />
-
-          {Object.values(day.data.slots).every((s) => s.length === 0) && (
-            <div className="flex flex-col items-center py-10 text-center">
-              <Plant className="h-28 w-28" />
-              <div className="mt-3 font-mono text-sm text-muted">
-                Nothing logged {humanDate(date).toLowerCase()} — hit + on a meal.
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+      </aside>
 
       {selecting && (
-        <div className="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-40 mt-4 md:bottom-6">
-          <div
-            className="flex items-center justify-between gap-3 border rule px-3 py-2"
-            style={{
-              background: "color-mix(in oklab, var(--surface) 96%, transparent)",
-              backdropFilter: "blur(8px)",
-            }}
-          >
+        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 mt-4 md:bottom-6 lg:col-span-2">
+          <div className="flex items-center justify-between gap-3 border border-strong bg-surface px-3 py-2">
             <span className="font-mono text-xs text-muted">
               {selected.length === 0
                 ? "Tap logged foods to pick ingredients"
                 : `${selected.length} selected`}
               <span className="hidden md:inline"> · shift-click for a range</span>
             </span>
-            <button
-              disabled={selected.length === 0}
-              onClick={buildFromSelection}
-              className="px-4 py-2.5 font-display text-xs font-bold uppercase tracking-wider disabled:opacity-40"
-              style={{ background: "var(--accent)", color: "#181614" }}
-            >
-              Create meal
-            </button>
+            <span className="flex gap-1.5">
+              <button onClick={stopSelecting} className="min-h-[44px] bg-raised px-3 font-mono text-xs text-muted">
+                Cancel
+              </button>
+              <button
+                disabled={selected.length === 0}
+                onClick={buildFromSelection}
+                className="btn-primary min-h-[44px] px-4 text-sm disabled:opacity-40"
+              >
+                Create meal
+              </button>
+            </span>
           </div>
         </div>
       )}
@@ -875,9 +998,7 @@ export default function Diary() {
           <div className="mx-auto max-w-2xl px-4 py-5 pb-16">
             <div className="mb-3">
               <div className="plaque">From your diary</div>
-              <h2 className="font-display text-2xl font-black uppercase tracking-tight">
-                New meal
-              </h2>
+              <h2 className="font-display text-2xl font-bold tracking-tight">New meal</h2>
             </div>
             <MealBuilder
               initialName={mealDraft.name}
@@ -892,7 +1013,8 @@ export default function Diary() {
 
       {adding && (
         <AddSheet
-          slot={adding}
+          slot={adding.slot}
+          start={adding.start}
           slots={slotList.map((s) => s.name)}
           date={date}
           onClose={() => setAdding(null)}

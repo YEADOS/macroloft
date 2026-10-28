@@ -81,7 +81,7 @@ export default function DiaryTimeline({
 
   if (blocks.length === 0)
     return (
-      <div className="mt-8 py-12 text-center font-mono text-sm text-muted">
+      <div className="mt-8 py-12 text-center text-sm text-muted">
         Nothing logged yet — food you add today lands here on its own time.
       </div>
     );
@@ -106,11 +106,10 @@ export default function DiaryTimeline({
   return (
     <div className="mt-3">
       <div
-        className="sticky top-0 z-10 mb-2 flex items-baseline justify-between border-b rule py-2"
-        style={{ background: "color-mix(in oklab, var(--bg) 92%, transparent)", backdropFilter: "blur(8px)" }}
+        className="panel sticky top-0 z-10 mb-2 flex items-baseline justify-between px-3 py-2"
       >
-        <span className="plaque">Timeline · cumulative kcal by hour</span>
-        <span className="font-mono text-sm">
+        <span className="plaque">kcal by hour</span>
+        <span className="whitespace-nowrap font-mono text-sm">
           <span className="text-base text-ink">{kcal(dayTotal)}</span>
           <span className="text-muted"> kcal · day</span>
         </span>
@@ -147,7 +146,7 @@ export default function DiaryTimeline({
               <button
                 onClick={() => single && onPick(block.entries[0]!)}
                 disabled={!single}
-                className={`flex w-full items-center gap-3 border rule bg-surface px-3 py-2 text-left ${
+                className={`flex w-full items-center gap-3 bg-surface px-3 py-2 text-left ${
                   single ? "active:bg-raised md:hover:bg-raised" : "cursor-default"
                 }`}
                 style={{ minHeight: MIN_BLOCK_H }}
