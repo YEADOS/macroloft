@@ -1011,7 +1011,7 @@ export default function AddSheet({
                 <label className="mb-3 flex flex-col gap-1">
                   <span className="flex items-end justify-between gap-2">
                     <span className="plaque">
-                      {photos.length ? "Description (optional)" : "Describe it, or add a photo"}
+                      {photos.length ? "Description (optional)" : "Describe it"}
                     </span>
                     <Dictate value={photoHint} onChange={setPhotoHint} disabled={photoBusy} />
                   </span>
