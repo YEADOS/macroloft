@@ -9,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { apiLogWeight, useWeight } from "../lib/api";
+import { apiLogWeight, useWeight, type WeightHistory } from "../lib/api";
 import { chartColors, humanDate, shiftDate, todayStr } from "../lib/format";
 import { useQueryClient } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
@@ -38,6 +38,11 @@ export default function Weight() {
   const end = todayStr();
   const start = shiftDate(end, -(range.days - 1));
   const { data } = useWeight(start, end);
+  // The recent list ignores the chart's range: always the last 7 weigh-ins,
+  // however far back they go (a year covers any realistic gap).
+  const { data: year } = useWeight(shiftDate(end, -364), end);
+  const recent = useMemo(() => (year?.entries ?? []).slice(-8), [year]);
+  const todayKg = year?.entries.find((e) => e.date === end)?.weightKg;
   const qc = useQueryClient();
   const colors = useMemo(chartColors, [document.documentElement.dataset.theme]);
 
@@ -73,8 +78,8 @@ export default function Weight() {
           step="0.1"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder={isToday ? "Today's weight, kg" : "Weight, kg"}
-          className="w-44 font-mono"
+          placeholder={isToday ? (todayKg ? `Today: ${todayKg} kg` : "Today's weight, kg") : "Weight, kg"}
+          className="min-w-0 flex-1 basis-40 font-mono"
         />
         <input
           type="date"
@@ -100,7 +105,7 @@ export default function Weight() {
           }}
           className="btn-primary min-h-[44px] px-5 text-sm disabled:opacity-40"
         >
-          Log
+          {isToday && todayKg ? "Update" : "Log"}
         </button>
       </div>
       {!isToday && (
@@ -108,6 +113,8 @@ export default function Weight() {
           Logging for {humanDate(date)}
         </div>
       )}
+
+      {recent.length > 0 && <RecentWeighIns entries={recent} />}
 
       <div className="mb-4 flex gap-1">
         {RANGES.map((r) => (
@@ -190,6 +197,47 @@ export default function Weight() {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(Math.round(n * 10) / 10)}`;
+
+/**
+ * The last seven weigh-ins, newest first, each with its change from the one
+ * before — and the net change across all seven in the header. `entries` holds
+ * up to eight so the oldest shown row still has something to compare with.
+ */
+function RecentWeighIns({ entries }: { entries: WeightHistory["entries"] }) {
+  const shown = entries.slice(-7);
+  const rows = shown
+    .map((e, i) => {
+      const prev = i > 0 ? shown[i - 1] : entries.length > shown.length ? entries[0] : undefined;
+      return { ...e, change: prev ? e.weightKg - prev.weightKg : null };
+    })
+    .reverse();
+  const net = shown.length > 1 ? shown[shown.length - 1]!.weightKg - shown[0]!.weightKg : null;
+  return (
+    <div className="mb-6">
+      <div className="mb-1.5 flex items-baseline justify-between gap-3">
+        <span className="plaque">Last {shown.length} weigh-ins</span>
+        {net !== null && (
+          <span className="font-mono text-xs text-muted">
+            net <span className="bg-raised px-1.5 py-0.5 text-ink">{signed(net)} kg</span>
+          </span>
+        )}
+      </div>
+      <div className="panel px-3">
+        {rows.map((r) => (
+          <div key={r.date} className="flex min-h-[44px] items-center gap-3 border-b rule last:border-0">
+            <span className="flex-1 text-sm">{format(parseISO(r.date), "EEE d MMM")}</span>
+            <span className="w-16 text-right font-mono text-xs text-muted">
+              {r.change === null ? "" : signed(r.change)}
+            </span>
+            <span className="w-20 text-right font-mono text-sm font-semibold">{r.weightKg} kg</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

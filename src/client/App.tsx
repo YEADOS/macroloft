@@ -103,8 +103,8 @@ export default function App() {
           <Route path="/" element={<Diary />} />
           <Route path="/foods" element={<Foods />} />
           <Route path="/progress" element={<Progress />} />
-          <Route path="/insights" element={<Navigate to="/progress" replace />} />
-          <Route path="/weight" element={<Navigate to="/progress?tab=weight" replace />} />
+          <Route path="/insights" element={<Navigate to="/progress?tab=intake" replace />} />
+          <Route path="/weight" element={<Navigate to="/progress" replace />} />
           <Route path="/goals" element={<Goals />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/convert" element={<Convert />} />
