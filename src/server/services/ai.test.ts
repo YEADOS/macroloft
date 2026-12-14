@@ -85,6 +85,7 @@ describe("adapters", () => {
     model: "qwen2.5-vl",
     apiKey: "sk-test",
     timeoutMs: 5000,
+    region: "Australia",
   };
 
   test("openai adapter posts an image_url data URL to /chat/completions", async () => {

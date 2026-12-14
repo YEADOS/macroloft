@@ -25,6 +25,8 @@ const PATHS = {
   check: "M5 12l5 5 9-10",
   x: "M6 6l12 12M18 6L6 18",
   down: "M6 9l6 6 6-6",
+  sparkle: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z",
+  mic: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21",
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -106,6 +106,7 @@ export default function PhotoReview({
   photo,
   slot,
   date,
+  time,
   onDone,
   onDiscard,
 }: {
@@ -114,6 +115,8 @@ export default function PhotoReview({
   photo?: { base64: string; mimeType: string };
   slot: string;
   date: string;
+  /** Local "HH:MM" to stamp the entries with; omitted = now. */
+  time?: string;
   onDone: () => void;
   onDiscard: () => void;
 }) {
@@ -184,7 +187,7 @@ export default function PhotoReview({
               : { name: "serving", grams: quantityG },
           ],
         });
-        await apiLogFood({ foodId: food.id, quantityG, slot, date, mealLogId, mealName: groupName });
+        await apiLogFood({ foodId: food.id, quantityG, slot, date, time: time || undefined, mealLogId, mealName: groupName });
       }
       setLogged(true);
       for (const k of ["search", "recent", "food"]) qc.invalidateQueries({ queryKey: [k] });

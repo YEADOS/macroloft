@@ -165,6 +165,7 @@ export interface AiConfig {
   baseUrl: string;
   model: string;
   timeoutMs: number;
+  region: string;
   hasKey: boolean;
   keyFromEnv: boolean;
 }
@@ -197,6 +198,10 @@ export interface MealEstimate {
   name?: string;
   items: EstimateItem[];
   note?: string;
+  /** Section the description named ("for dinner"), already matched to a real one. */
+  slot?: string;
+  /** "HH:MM" the description named ("at 7pm"). */
+  time?: string;
 }
 export interface AiTestResult {
   ok: boolean;
@@ -359,6 +364,7 @@ export const apiSetAiConfig = (patch: {
   model?: string;
   apiKey?: string;
   timeoutMs?: number;
+  region?: string;
 }) => http<AiConfig>("/ai/config", { method: "PUT", body: JSON.stringify(patch) });
 
 /** Estimate a meal from one or more photos (extra angles help the model judge scale). */
@@ -400,6 +406,17 @@ export interface LabelReading {
   sugarsG?: number;
   fibreG?: number;
   sodiumMg?: number;
+  /** The per-serving column as printed, when the panel has one. */
+  perServing?: {
+    energyKcal?: number;
+    proteinG: number;
+    carbsG: number;
+    fatG: number;
+    satFatG?: number;
+    sugarsG?: number;
+    fibreG?: number;
+    sodiumMg?: number;
+  };
 }
 export const apiReadLabel = (imageBase64: string, mimeType: string) =>
   http<LabelReading>("/ai/read-label", {

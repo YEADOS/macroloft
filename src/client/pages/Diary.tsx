@@ -18,7 +18,8 @@ import {
 import { humanDate, kcal, g, shiftDate, todayStr } from "../lib/format";
 import { useQueryClient } from "@tanstack/react-query";
 import DayGauge from "../components/DayGauge";
-import AddSheet from "../components/AddSheet";
+import AddSheet, { type AddStart } from "../components/AddSheet";
+import AiLauncher from "../components/AiLauncher";
 import Plant from "../components/Plant";
 import Icon from "../components/Icon";
 import { KCAL_CELL, MacroCells, MacroHeader, SlotTotals, type NutrMode } from "../components/MacroTable";
@@ -27,7 +28,6 @@ import { PepsiStrip } from "../components/PepsiCounter";
 import DiaryTimeline from "../components/DiaryTimeline";
 
 type DiaryView = "list" | "timeline";
-type AddStart = "search" | "photo" | "barcode";
 
 export type { NutrMode };
 
@@ -650,7 +650,7 @@ function QuickLog({ onLog }: { onLog: (start: AddStart) => void }) {
 
 export default function Diary() {
   const [date, setDate] = useState(todayStr());
-  const [adding, setAdding] = useState<{ slot: string; start: AddStart } | null>(null);
+  const [adding, setAdding] = useState<{ slot: string; start: AddStart; files?: File[] } | null>(null);
   const [mode, setMode] = useState<NutrMode>(
     () => (localStorage.getItem("nutrMode") as NutrMode) ?? "macros",
   );
@@ -701,7 +701,8 @@ export default function Diary() {
       ]
     : [];
 
-  const logNow = (start: AddStart = "search") => setAdding({ slot: slotForNow(slotList), start });
+  const logNow = (start: AddStart = "search", files?: File[]) =>
+    setAdding({ slot: slotForNow(slotList), start, files });
 
   // The phone's centre Log key links here with ?log=1.
   useEffect(() => {
@@ -785,6 +786,7 @@ export default function Diary() {
     <>
       <DayGauge day={day.data} mode={mode} />
       <PepsiStrip date={date} />
+      <AiLauncher onPick={(start, files) => logNow(start, files)} />
     </>
   );
 
@@ -1015,6 +1017,7 @@ export default function Diary() {
         <AddSheet
           slot={adding.slot}
           start={adding.start}
+          initialFiles={adding.files}
           slots={slotList.map((s) => s.name)}
           date={date}
           onClose={() => setAdding(null)}

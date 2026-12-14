@@ -9,6 +9,8 @@ export interface AiConfig {
   model: string;
   apiKey: string;
   timeoutMs: number;
+  /** Country the user eats in ("Australia"); empty = no regional steer. */
+  region: string;
 }
 
 /**
@@ -26,6 +28,7 @@ export function getAiConfig(): AiConfig {
     model: getSetting("ai_model").trim(),
     apiKey: getSetting("ai_api_key") || process.env.AI_API_KEY || "",
     timeoutMs: Number(getSetting("ai_timeout_ms")) || 60000,
+    region: getSetting("ai_region").trim(),
   };
 }
 
@@ -36,6 +39,7 @@ export interface AiConfigPatch {
   model?: string;
   apiKey?: string;
   timeoutMs?: number;
+  region?: string;
 }
 
 export function setAiConfig(patch: AiConfigPatch) {
@@ -44,6 +48,7 @@ export function setAiConfig(patch: AiConfigPatch) {
   if (patch.baseUrl !== undefined) setSetting("ai_base_url", patch.baseUrl.trim());
   if (patch.model !== undefined) setSetting("ai_model", patch.model.trim());
   if (patch.timeoutMs !== undefined) setSetting("ai_timeout_ms", String(patch.timeoutMs));
+  if (patch.region !== undefined) setSetting("ai_region", patch.region.trim().slice(0, 60));
   // An empty apiKey means "leave the stored key alone" — the GET masks the key,
   // so a masked config round-tripped back through PUT must not wipe it.
   if (patch.apiKey !== undefined && patch.apiKey !== "") setSetting("ai_api_key", patch.apiKey);
@@ -55,6 +60,7 @@ export interface MaskedAiConfig {
   baseUrl: string;
   model: string;
   timeoutMs: number;
+  region: string;
   hasKey: boolean;
   keyFromEnv: boolean;
 }
@@ -69,6 +75,7 @@ export function maskedAiConfig(): MaskedAiConfig {
     baseUrl: cfg.baseUrl,
     model: cfg.model,
     timeoutMs: cfg.timeoutMs,
+    region: cfg.region,
     hasKey: cfg.apiKey.length > 0,
     keyFromEnv: !stored && !!process.env.AI_API_KEY,
   };

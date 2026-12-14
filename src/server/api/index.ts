@@ -352,6 +352,7 @@ api.put(
       model: z.string().optional(),
       apiKey: z.string().optional(),
       timeoutMs: z.number().int().positive().optional(),
+      region: z.string().max(60).optional(),
     }),
   ),
   (c) => {

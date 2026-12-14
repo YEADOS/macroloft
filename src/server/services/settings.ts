@@ -15,6 +15,8 @@ const DEFAULTS: Record<string, string> = {
   ai_model: "",
   ai_api_key: "",
   ai_timeout_ms: "60000",
+  // Where the user lives: chain menus, brands and standard portions in estimates.
+  ai_region: "Australia",
 };
 
 export function getSetting(key: string): string {

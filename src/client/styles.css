@@ -23,6 +23,9 @@
   --group-text: #e8a13d;
   --on-group: #1a1408;
   --dim: #86a2bc;
+  /* AI actions (describe, photo, label scan): one solid blue-violet, no gradient */
+  --ai: #8f86ff;
+  --on-ai: #0f1011;
   --paper-dot: color-mix(in oklab, var(--text) 16%, transparent);
   /* validated chart series (see docs/UI-THEME.md) */
   --chart-protein: #65a467;
@@ -49,6 +52,8 @@
   --group-text: #9a6414;
   --on-group: #ffffff;
   --dim: #3d6a93;
+  --ai: #5b4fd6;
+  --on-ai: #ffffff;
   --paper-dot: color-mix(in oklab, var(--text) 20%, transparent);
   --chart-protein: #2f8d39;
   --chart-carbs: #226ba0;
@@ -71,6 +76,8 @@
   --color-ok: var(--positive);
   --color-group: var(--group-text);
   --color-dim: var(--dim);
+  --color-ai: var(--ai);
+  --color-on-ai: var(--on-ai);
   --font-display: "Hanken Grotesk Variable", system-ui, sans-serif;
   --font-sans: "Hanken Grotesk Variable", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
@@ -222,6 +229,16 @@ input, select, textarea {
 input::placeholder, textarea::placeholder { color: var(--text-muted); }
 
 ::selection { background: color-mix(in oklab, var(--accent) 35%, transparent); }
+
+/* AI actions (describe / photo / label): a faint blue-violet tint on a solid
+   left rule — the same grammar as .meal-group, so it reads as a tool, not an ad */
+.ai-box {
+  background: color-mix(in oklab, var(--ai) 10%, var(--surface));
+  box-shadow: inset 2px 0 0 var(--ai);
+}
+:root[data-theme="light"] .ai-box {
+  background: color-mix(in oklab, var(--ai) 9%, var(--surface));
+}
 
 /* a logged meal / scan inside a section: indented on an amber rule, faint tint */
 .meal-group {

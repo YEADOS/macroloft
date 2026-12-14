@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Icon from "./Icon";
 import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -24,10 +24,12 @@ import { downscaleImage } from "../lib/image";
 import { humanDate, kcal, g } from "../lib/format";
 import { useWide } from "../lib/useWide";
 import BarcodeScanner from "./BarcodeScanner";
+import Dictate from "./Dictate";
 import MealBuilder from "./MealBuilder";
 import PhotoReview from "./PhotoReview";
 
 type Tab = "search" | "quick" | "photo" | "meals" | "new";
+export type AddStart = "search" | "photo" | "describe" | "label" | "barcode";
 
 const sourceTag = { afcd: "AFCD", off: "OFF", custom: "MINE" } as const;
 
@@ -347,19 +349,28 @@ export default function AddSheet({
   onDone,
   onClose,
   start = "search",
+  initialFiles,
 }: {
   slot: string;
   slots: string[];
   date: string;
   onDone: () => void;
   onClose: () => void;
-  /** Where to open: the search list, the photo scanner, or straight into the barcode camera. */
-  start?: "search" | "photo" | "barcode";
+  /**
+   * Where to open: the search list, the AI tab (photo, or "describe" to land
+   * with the description box focused), the label reader (New food), or
+   * straight into the barcode camera.
+   */
+  start?: AddStart;
+  /** Shots already taken by the diary's AI launcher — meal photos, or one label. */
+  initialFiles?: File[];
 }) {
   const [slot, setSlot] = useState(initialSlot);
   // Optional log time (local "HH:MM"); empty means "now", stamped server-side.
   const [time, setTime] = useState("");
-  const [tab, setTab] = useState<Tab>(start === "photo" ? "photo" : "search");
+  const [tab, setTab] = useState<Tab>(
+    start === "photo" || start === "describe" ? "photo" : start === "label" ? "new" : "search",
+  );
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<Food | null>(null);
   const [prefillG, setPrefillG] = useState<number | null>(null);
@@ -407,6 +418,35 @@ export default function AddSheet({
   const [qc, setQc] = useState("");
   const [qf, setQf] = useState("");
   const [qlabel, setQlabel] = useState("");
+  // "…for dinner at 7pm": the estimate names the section/time the person said,
+  // and the sheet's Add-to picker and time follow it (still editable).
+  const applyWhen = (est: MealEstimate) => {
+    if (est.slot && slots.includes(est.slot)) setSlot(est.slot);
+    if (est.time) setTime(est.time);
+  };
+  // Quick tab's AI fill: words in, the three macro boxes and the label out.
+  const [qDesc, setQDesc] = useState("");
+  const [qBusy, setQBusy] = useState(false);
+  const fillQuickFromText = async () => {
+    const text = qDesc.trim();
+    if (!text) return;
+    setQBusy(true);
+    setError(null);
+    try {
+      const est = await apiEstimateText(text);
+      const sum = (k: "proteinG" | "carbsG" | "fatG") =>
+        Math.round(est.items.reduce((a, it) => a + (it[k] * it.quantityG) / 100, 0) * 10) / 10;
+      setQp(String(sum("proteinG")));
+      setQc(String(sum("carbsG")));
+      setQf(String(sum("fatG")));
+      setQlabel(est.name || text.slice(0, 60));
+      applyWhen(est);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setQBusy(false);
+    }
+  };
 
   // new food tab state — macros are entered per 100 g or per serving; the DB
   // always stores per 100 g, so serving-basis inputs get converted on create.
@@ -421,7 +461,8 @@ export default function AddSheet({
     sugars: "",
     fibre: "",
     sodium: "",
-    basis: "100g" as "100g" | "serving",
+    // Per serving first: it's the column people read off a pack.
+    basis: "serving" as "100g" | "serving",
     servingG: "",
     servingsPerPack: "",
     itemsPer: "",
@@ -524,6 +565,7 @@ export default function AddSheet({
         ? await apiEstimatePhoto(photos, hint, weight)
         : await apiEstimateText(hint, weight);
       setEstimate(est);
+      applyWhen(est);
       setPhoto(photos[0] ?? null);
       setPhotos([]);
       setPhotoHint("");
@@ -546,21 +588,26 @@ export default function AddSheet({
     try {
       const r = await apiReadLabel(img.base64, img.mimeType);
       const s = (n: number | undefined) => (n == null ? "" : String(Math.round(n * 10) / 10));
+      // Show the panel per serving whenever it has a serving size: the printed
+      // per-serving column if the model read one, else per-100 g scaled down.
+      // Without a serving size there's nothing to scale by — stay per 100 g.
+      const sv = r.servingG;
+      const ps = r.perServing;
+      const per = (k: keyof NonNullable<typeof ps>, v100: number | undefined) =>
+        !sv ? v100 : ps && ps[k] != null ? ps[k] : v100 == null ? undefined : (v100 * sv) / 100;
       setNf((prev) => ({
         ...prev,
         name: r.name || prev.name,
         brand: r.brand || prev.brand,
-        protein: s(r.proteinG),
-        carbs: s(r.carbsG),
-        fat: s(r.fatG),
-        kcal: s(r.energyKcal),
-        satfat: s(r.satFatG),
-        sugars: s(r.sugarsG),
-        fibre: s(r.fibreG),
-        sodium: s(r.sodiumMg),
-        // Label numbers are per 100 g; keep that basis — flip the toggle to see
-        // them per serving. Note the serving size, pack count, and seed "I had".
-        basis: "100g",
+        protein: s(per("proteinG", r.proteinG)),
+        carbs: s(per("carbsG", r.carbsG)),
+        fat: s(per("fatG", r.fatG)),
+        kcal: s(per("energyKcal", r.energyKcal)),
+        satfat: s(per("satFatG", r.satFatG)),
+        sugars: s(per("sugarsG", r.sugarsG)),
+        fibre: s(per("fibreG", r.fibreG)),
+        sodium: s(per("sodiumMg", r.sodiumMg)),
+        basis: sv ? "serving" : "100g",
         servingG: r.servingG != null ? String(r.servingG) : prev.servingG,
         servingsPerPack: r.servingsPerPack != null ? String(r.servingsPerPack) : prev.servingsPerPack,
         hadG: r.servingG != null ? String(r.servingG) : prev.hadG,
@@ -585,6 +632,16 @@ export default function AddSheet({
   // Ctrl/⌘+V a screenshot straight into whichever capture zone is showing — no
   // save-to-disk-then-pick round trip. Text pastes (into the description box,
   // the form fields) pass through untouched; only clipboard images are taken.
+  // Photos handed over by the diary's AI launcher: load them once on open.
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (seeded.current || !initialFiles?.length) return;
+    seeded.current = true;
+    if (start === "label") scanLabelFile(initialFiles[0]!);
+    else addPhotos(initialFiles);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const pasteTarget =
     !aiConfig.data?.enabled
       ? null
@@ -735,32 +792,16 @@ export default function AddSheet({
                 ) : (
                   <>
                     <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+                      {/* Opens the AI tab rather than the camera: a description
+                          alone is a valid input, and a file picker here made the
+                          photo look mandatory. The tab's dropzone is one tap away. */}
+                      <button onClick={() => goTab("photo")} className={keyCls}>
+                        <Icon name="sparkle" className="h-5 w-5 text-ai" />
+                        AI scan
+                      </button>
                       {aiOn ? (
                         <label className={keyCls}>
-                          <Icon name="camera" className="h-5 w-5" />
-                          AI scan
-                          <input
-                            type="file"
-                            accept="image/*"
-                            multiple
-                            className="hidden"
-                            onChange={(e) => {
-                              const files = Array.from(e.target.files ?? []);
-                              e.target.value = "";
-                              goTab("photo");
-                              if (files.length) addPhotos(files);
-                            }}
-                          />
-                        </label>
-                      ) : (
-                        <button onClick={() => goTab("photo")} className={keyCls}>
-                          <Icon name="camera" className="h-5 w-5" />
-                          AI scan
-                        </button>
-                      )}
-                      {aiOn ? (
-                        <label className={keyCls}>
-                          <Icon name="label" className="h-5 w-5" />
+                          <Icon name="label" className="h-5 w-5 text-ai" />
                           Label scan
                           <input
                             type="file"
@@ -855,6 +896,38 @@ export default function AddSheet({
 
         {tab === "quick" && (
           <div className="mt-4 space-y-3">
+            {aiOn && (
+              <div className="ai-box p-3">
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <span className="plaque flex items-center gap-1.5 !text-ai">
+                    <Icon name="sparkle" className="h-3.5 w-3.5" />
+                    Fill with AI
+                  </span>
+                  <Dictate value={qDesc} onChange={setQDesc} disabled={qBusy} />
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    value={qDesc}
+                    onChange={(e) => setQDesc(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && fillQuickFromText()}
+                    disabled={qBusy}
+                    placeholder="a chicken burrito bowl, no sour cream"
+                    className="min-w-0 flex-1"
+                  />
+                  <button
+                    type="button"
+                    onClick={fillQuickFromText}
+                    disabled={qBusy || !qDesc.trim()}
+                    className="min-h-[44px] shrink-0 bg-ai px-4 font-mono text-xs text-on-ai disabled:opacity-40"
+                  >
+                    {qBusy ? "Reading…" : "Fill"}
+                  </button>
+                </div>
+                <div className="mt-1.5 font-mono text-[11px] text-muted">
+                  Describe it and the boxes below fill in — check them, then log.
+                </div>
+              </div>
+            )}
             <div className="grid grid-cols-3 gap-3">
               {(
                 [
@@ -926,6 +999,7 @@ export default function AddSheet({
                 photo={photo ?? undefined}
                 slot={slot}
                 date={date}
+                time={time}
                 onDone={onDone}
                 onDiscard={() => {
                   setEstimate(null);
@@ -935,10 +1009,14 @@ export default function AddSheet({
             ) : (
               <>
                 <label className="mb-3 flex flex-col gap-1">
-                  <span className="plaque">
-                    {photos.length ? "Description (optional)" : "Describe it, or add a photo"}
+                  <span className="flex items-end justify-between gap-2">
+                    <span className="plaque">
+                      {photos.length ? "Description (optional)" : "Describe it, or add a photo"}
+                    </span>
+                    <Dictate value={photoHint} onChange={setPhotoHint} disabled={photoBusy} />
                   </span>
                   <textarea
+                    autoFocus={start === "describe" && !initialFiles?.length}
                     value={photoHint}
                     onChange={(e) => setPhotoHint(e.target.value)}
                     disabled={photoBusy}
@@ -1046,11 +1124,16 @@ export default function AddSheet({
                       : "Estimate from description ›"}
                 </button>
 
-                <p className="mt-3 font-mono text-[11px] text-muted">
-                  {photoBusy
-                    ? "The model is reading your food — this can take a few seconds."
-                    : "The meal comes back split into its ingredients, each with its own weight and macros. It's an estimate — check the counts and numbers on the next screen."}
-                </p>
+                {!photoBusy && (
+                  <button
+                    type="button"
+                    onClick={() => goTab("new")}
+                    className="ai-box mt-3 flex min-h-[52px] w-full items-center justify-center gap-2.5 px-3 text-sm active:brightness-110"
+                  >
+                    <Icon name="label" className="h-5 w-5 text-ai" />
+                    Packaged food? Scan the nutrition label
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -1112,19 +1195,17 @@ export default function AddSheet({
         )}
 
         {tab === "new" && (
-          <div className="mt-4 space-y-3">
-            {aiConfig.data?.enabled && (
+          <div className="mt-4 space-y-4">
+            {aiOn && (
               <label
-                className={`flex items-center justify-center gap-2 border-2 border-dashed rule py-3 text-center ${
-                  labelBusy ? "opacity-60" : "cursor-pointer active:bg-raised md:hover:bg-raised"
+                className={`ai-box flex min-h-[56px] items-center justify-center gap-2.5 px-3 py-3 text-center ${
+                  labelBusy ? "opacity-60" : "cursor-pointer active:brightness-110"
                 }`}
               >
-                <span className="font-mono text-lg" style={{ color: "var(--accent)" }}>
-                  ☐
-                </span>
-                <div className="font-mono text-xs text-muted">
-                  {labelBusy ? "Reading label…" : "Scan a nutrition label to auto-fill the macros"}
-                  {!labelBusy && <span className="hidden md:inline"> — or paste a screenshot</span>}
+                <Icon name="label" className="h-5 w-5 shrink-0 text-ai" />
+                <div className="font-mono text-xs">
+                  {labelBusy ? "Reading label…" : "Scan the nutrition label — fills everything below"}
+                  {!labelBusy && <span className="hidden text-muted md:inline"> · or paste a screenshot</span>}
                 </div>
                 <input
                   type="file"
@@ -1139,29 +1220,25 @@ export default function AddSheet({
                 />
               </label>
             )}
-            <div className="flex items-center gap-3">
-              <span className="plaque">Nutrients are</span>
-              <div className="inline-flex border rule font-mono text-[11px]">
-                {(
-                  [
-                    ["100g", "Per 100 g"],
-                    ["serving", "Per serving"],
-                  ] as const
-                ).map(([b, label]) => (
-                  <button
-                    key={b}
-                    onClick={() => switchBasis(b)}
-                    className={`px-3 py-1.5 ${nf.basis === b ? "bg-raised text-ink" : "text-muted"}`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+
+            {/* 1 · what it is */}
+            <div className="grid grid-cols-2 gap-3">
+              <label className="col-span-2 flex flex-col gap-1">
+                <span className="plaque">Name</span>
+                <input value={nf.name} onChange={(e) => setNf({ ...nf, name: e.target.value })} />
+              </label>
+              <label className="col-span-2 flex flex-col gap-1">
+                <span className="plaque">Brand (optional)</span>
+                <input value={nf.brand} onChange={(e) => setNf({ ...nf, brand: e.target.value })} />
+              </label>
             </div>
-            {(perServing || servingG > 0) && (
+
+            {/* 2 · the pack: what one serving is, and how many are in it */}
+            <div>
+              <div className="plaque mb-1.5 border-b rule pb-1.5">Serving</div>
               <div className="grid grid-cols-2 gap-3">
                 <label className="flex flex-col gap-1">
-                  <span className="plaque">Serving size (g / mL)</span>
+                  <span className="plaque">One serving is (g / mL)</span>
                   <input
                     type="number"
                     inputMode="decimal"
@@ -1170,45 +1247,105 @@ export default function AddSheet({
                       const v = e.target.value;
                       // Serving size changed: keep the serving count, re-derive grams.
                       setNf((prev) => {
-                        const s = Number(v) || 0;
+                        const sz = Number(v) || 0;
                         const n = Number(prev.hadServings) || 0;
-                        return { ...prev, servingG: v, hadG: n > 0 && s > 0 ? String(r1(n * s)) : prev.hadG };
+                        return { ...prev, servingG: v, hadG: n > 0 && sz > 0 ? String(r1(n * sz)) : prev.hadG };
                       });
                     }}
+                    placeholder="e.g. 40"
                     className="font-mono"
                   />
                 </label>
                 <label className="flex flex-col gap-1">
-                  <span className="plaque">Servings per pack (optional)</span>
+                  <span className="plaque">Servings in the pack</span>
                   <input
                     type="number"
                     inputMode="decimal"
                     value={nf.servingsPerPack}
                     onChange={(e) => setNf({ ...nf, servingsPerPack: e.target.value })}
-                    placeholder="e.g. 3"
+                    placeholder="optional"
                     className="font-mono"
                   />
                 </label>
-                <label className="flex flex-col gap-1">
-                  <span className="plaque">Items per serving (optional)</span>
+                <label className="col-span-2 flex flex-col gap-1">
+                  <span className="plaque">Pieces in one serving</span>
                   <input
                     type="number"
                     inputMode="numeric"
                     value={nf.itemsPer}
                     onChange={(e) => setNf({ ...nf, itemsPer: e.target.value })}
-                    placeholder="e.g. 3 rice cakes"
+                    placeholder="optional — e.g. 3 rice cakes"
                     className="font-mono"
                   />
                 </label>
-                <div className="col-span-2 flex flex-col gap-1">
-                  <span className="plaque">I had</span>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+              </div>
+            </div>
+
+            {/* 3 · the numbers, as printed: per serving, or per 100 g */}
+            <div>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b rule pb-1.5">
+                <span className="plaque">Nutrition per</span>
+                <div className="inline-flex border rule font-mono text-[11px]">
+                  {(
+                    [
+                      ["serving", servingG > 0 ? `Serving · ${servingG} g` : "Serving"],
+                      ["100g", "100 g"],
+                    ] as const
+                  ).map(([b, label]) => (
+                    <button
+                      key={b}
+                      onClick={() => switchBasis(b)}
+                      className={`min-h-[40px] px-3 ${nf.basis === b ? "bg-raised text-ink" : "text-muted"}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {perServing && servingG <= 0 && (
+                <div className="mb-2 font-mono text-[11px] text-muted">
+                  Enter the serving size above, or switch to per 100 g.
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-3">
+                {(
+                  [
+                    ["kcal", "kcal"],
+                    ["Protein g", "protein"],
+                    ["Carbs g", "carbs"],
+                    ["Fat g", "fat"],
+                    ["Sat fat g", "satfat"],
+                    ["Sugars g", "sugars"],
+                    ["Fibre g", "fibre"],
+                    ["Sodium mg", "sodium"],
+                  ] as const
+                ).map(([label, key]) => (
+                  <label key={key} className="flex flex-col gap-1">
+                    <span className="plaque">{label}</span>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      value={nf[key]}
+                      onChange={(e) => setNf({ ...nf, [key]: e.target.value })}
+                      placeholder={key === "protein" || key === "carbs" || key === "fat" ? "" : "optional"}
+                      className="font-mono"
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {/* 4 · how much of it you ate — what gets logged */}
+            <div className="flex flex-col gap-1">
+              <span className="plaque border-b rule pb-1.5">I had</span>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-2">
+                {servingG > 0 && (
+                  <>
                     <button
                       type="button"
                       onClick={() => stepServings(-1)}
-                      disabled={servingG <= 0}
                       aria-label="One serving fewer"
-                      className="h-11 w-11 shrink-0 border rule font-mono text-lg active:bg-raised disabled:opacity-40 md:hover:bg-raised"
+                      className="h-11 w-11 shrink-0 border rule font-mono text-lg active:bg-raised md:hover:bg-raised"
                     >
                       −
                     </button>
@@ -1218,72 +1355,31 @@ export default function AddSheet({
                       value={nf.hadServings}
                       onChange={(e) => setHadServings(e.target.value)}
                       placeholder="1"
-                      disabled={servingG <= 0}
                       aria-label="Servings eaten"
                       className="w-16 min-w-0 text-center font-mono"
                     />
                     <button
                       type="button"
                       onClick={() => stepServings(1)}
-                      disabled={servingG <= 0}
                       aria-label="One serving more"
-                      className="h-11 w-11 shrink-0 border rule font-mono text-lg active:bg-raised disabled:opacity-40 md:hover:bg-raised"
+                      className="h-11 w-11 shrink-0 border rule font-mono text-lg active:bg-raised md:hover:bg-raised"
                     >
                       +
                     </button>
-                    <span className="font-mono text-xs text-muted">servings</span>
-                    <span className="inline-flex items-center gap-2">
-                      <span className="font-mono text-xs text-muted">=</span>
-                      <input
-                        type="number"
-                        inputMode="decimal"
-                        value={nf.hadG}
-                        onChange={(e) => setHadG(e.target.value)}
-                        placeholder={servingG > 0 ? String(servingG) : "100"}
-                        aria-label="Grams eaten"
-                        className="w-20 min-w-0 font-mono"
-                      />
-                      <span className="font-mono text-xs text-muted">g / mL</span>
-                    </span>
-                  </div>
-                </div>
+                    <span className="font-mono text-xs text-muted">servings =</span>
+                  </>
+                )}
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  value={nf.hadG}
+                  onChange={(e) => setHadG(e.target.value)}
+                  placeholder={servingG > 0 ? String(servingG) : "100"}
+                  aria-label="Grams eaten"
+                  className="w-20 min-w-0 font-mono"
+                />
+                <span className="font-mono text-xs text-muted">g / mL</span>
               </div>
-            )}
-            <div className="grid grid-cols-2 gap-3">
-              <label className="col-span-2 flex flex-col gap-1">
-                <span className="plaque">Name</span>
-                <input value={nf.name} onChange={(e) => setNf({ ...nf, name: e.target.value })} />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="plaque">Brand (optional)</span>
-                <input value={nf.brand} onChange={(e) => setNf({ ...nf, brand: e.target.value })} />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="plaque">kcal (optional)</span>
-                <input type="number" inputMode="decimal" value={nf.kcal} onChange={(e) => setNf({ ...nf, kcal: e.target.value })} className="font-mono" />
-              </label>
-              {(
-                [
-                  ["Protein g", "protein"],
-                  ["Carbs g", "carbs"],
-                  ["Fat g", "fat"],
-                  ["Sat fat g", "satfat"],
-                  ["Sugars g", "sugars"],
-                  ["Fibre g", "fibre"],
-                  ["Sodium mg", "sodium"],
-                ] as const
-              ).map(([label, key]) => (
-                <label key={key} className="flex flex-col gap-1">
-                  <span className="plaque">{label}</span>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    value={nf[key]}
-                    onChange={(e) => setNf({ ...nf, [key]: e.target.value })}
-                    className="font-mono"
-                  />
-                </label>
-              ))}
             </div>
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t rule pt-3 font-mono text-xs text-muted">
               <span className="plaque">Logs</span>
