@@ -43,10 +43,11 @@ panels. Both are designed, not inverted.
 | `--positive` | `#7cc27a` | `#3f8a3c` | success, under target |
 | `--group` / `--group-text` | `#e8a13d` | `#c17f1f` / `#9a6414` | logged-together groups (meals, scans) |
 | `--dim` | `#86a2bc` | `#3d6a93` | measurement lines: the "left" span of the calorie line |
+| `--ai` / `--on-ai` | `#8f86ff` / `#0f1011` | `#5b4fd6` / `#ffffff` | AI actions only (describe, photo, label scan) — solid, never a gradient; `.ai-box` = faint `--ai` tint on a 2 px `--ai` left rule |
 | `--paper-dot` | text @ 16 % | text @ 20 % | the dot grid |
 
 Tailwind names: `bg`, `surface`, `raised`, `field`, `line`, `strong`, `ink`,
-`muted`, `accent`, `on-accent`, `danger`, `ok`, `group`, `dim`.
+`muted`, `accent`, `on-accent`, `danger`, `ok`, `group`, `dim`, `ai`, `on-ai`.
 
 ### Chart series colors (validated, do not eyeball-edit)
 

@@ -83,12 +83,30 @@ gauge on phone, in the wide-screen side panel), one can image per can beside a
 − / + stepper. Both count against the client-local date, like diary entries. The can PNG in `client/public/` is cut
 out of an Open Food Facts product photo (CC BY-SA).
 
+AI has one front door on the diary: `components/AiLauncher.tsx` ("Log with AI",
+under the Pepsi strip — on phone below the gauge, on desktop in the side panel)
+expands to Describe · Photo · Label scan. Photo and Label are file inputs, so the
+camera opens from the key and the shots ride into `AddSheet` via `initialFiles`
+(`start` = `photo` / `describe` / `label`). The add sheet's own AI scan key opens
+the AI tab (description + photo dropzone) rather than the camera — a photo is
+never required. Quick macros has a "Fill with AI" box that runs the text
+estimate and sums its items into P/C/F + label. Description boxes carry a
+`components/Dictate.tsx` mic (browser speech recognition; hidden where
+unsupported). AI surfaces use the `--ai` token / `.ai-box`, nothing else does.
+
+New food reads top-down: name → serving (size, servings in pack, pieces) →
+nutrition per **serving** (default) ⇄ 100 g → I had. A label scan lands per
+serving when the panel has a serving size, using the printed per-serving column
+(`perServing` in the label reading) rather than rescaling per-100 g.
+
 The unit converter (`pages/Convert.tsx`, `/convert`, kJ↔kcal · lb↔kg · in↔mm)
 deliberately has **no mobile tab** — the phone bar is Diary · Foods · + · Progress ·
 More — so it's reached from the More page (`pages/More.tsx`, which also holds
 Targets, Settings, Features and the theme switch) and the desktop rail's
-secondary links. Progress (`pages/Progress.tsx`) is Insights + Weight as two
-tabs; `/insights` and `/weight` redirect to it. The phone's centre + links to
+secondary links. Progress (`pages/Progress.tsx`) is Weight + Intake as two
+tabs, opening on Weight (log today's weigh-in, the last 7 weigh-ins with
+day-to-day and net change, then the chart); `/weight` and `/insights`
+(→ `?tab=intake`) redirect to it. The phone's centre + links to
 `/?log=1`, which opens the add sheet aimed at the section for the time of day. Pairs are declared in `lib/convert.ts` (`CONVERSIONS`); adding one is
 a table entry, not a new form.
 
@@ -117,14 +135,19 @@ The service lives in `src/server/services/vision.ts` +
 plain `fetch`, no SDK). Config is in the `settings` table (`ai_*` keys) and
 editable via the Settings page / `GET|PUT /api/ai/config`; the API key also
 falls back to the `AI_API_KEY` env var and is never returned in GETs. It's off
-by default (`ai_enabled=false`). Endpoints: `/api/ai/estimate` takes an `images`
+by default (`ai_enabled=false`). `ai_region` (default "Australia", Settings → Country)
+adds a regional steer to every meal estimate — a named chain or brand means the
+local menu and serve sizes; blank = none. When the description says *when*
+("for dinner", "at 7pm"), the estimate also returns `slot` (snapped to a real
+section by `resolveWhen`, else dropped) and `time`, and the add sheet's Add-to
+picker and time follow it — never inferred from the food alone. Endpoints: `/api/ai/estimate` takes an `images`
 array (1–6 photos of the *same* meal — extra angles just sharpen the portion/scale
 read, they aren't extra servings — the model is told to estimate once) and/or a
 `description`; with photos the description is a hint, with no photo it *is* the
 input, so you can log "a Hungry Jack's storm with small chips" from words alone.
 Optionally takes a weighed `totalWeightG` for the whole plate — the item weights
 are scaled to sum to it. `/api/ai/read-label` (reads macros straight off a photographed nutrition panel,
-per 100 g, plus the serving size and servings-per-pack, to seed a new custom food
+per 100 g and the printed per-serving column, plus the serving size and servings-per-pack, to seed a new custom food
 — reached from the New food tab's label dropzone, which fires the model straight
 off the capture like the meal scanner, no separate "read" step. The form's
 100 g ⇄ serving toggle rescales the entered macros by the serving size, so the
