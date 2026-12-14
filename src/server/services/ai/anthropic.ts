@@ -12,12 +12,17 @@ export function anthropicProvider(cfg: AiConfig): AiProvider {
       const base = (cfg.baseUrl || "https://api.anthropic.com").replace(/\/+$/, "");
       const url = `${base}/v1/messages`;
       if (!cfg.apiKey) throw new Error("Anthropic needs an API key — set it in Settings");
+      // The Messages API has no audio input block.
+      if (req.audio)
+        throw new Error(
+          "Voice dictation needs a model that accepts audio, and the Anthropic API doesn't. Switch the AI provider to openai-compatible (e.g. OpenRouter with a Gemini model) in Settings, or use the keyboard's dictation key.",
+        );
       const data = await postJson(url, {
         timeoutMs: req.timeoutMs,
         headers: { "x-api-key": cfg.apiKey, "anthropic-version": "2023-06-01" },
         body: {
           model: cfg.model,
-          max_tokens: 1024,
+          max_tokens: req.maxTokens ?? 1024,
           messages: [
             {
               role: "user",

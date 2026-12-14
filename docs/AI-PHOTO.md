@@ -183,7 +183,21 @@ POST /api/ai/estimate   {images?: [{imageBase64, mimeType}], description?, total
 GET  /api/ai/config     → config with key masked (hasKey/keyFromEnv, never the key)
 PUT  /api/ai/config     → update settings (empty apiKey = keep stored key)
 POST /api/ai/test       → ping provider, return ok/latency/model  (nice for local setup)
+POST /api/ai/transcribe {audioBase64, mimeType} JSON → {text}
+                        Dictation for the description boxes (components/Dictate.tsx).
+                        services/transcribe.ts maps the MIME type to a format
+                        (audio/webm→webm, audio/mp4→mp4, m4a/aac/ogg/wav/mp3/flac) and
+                        sends one `input_audio` part {data, format} on chat/completions.
+                        Verified on OpenRouter + google/gemini-3-flash-preview with webm,
+                        mp4, m4a, aac and wav. OpenAI's own audio models only take
+                        wav/mp3; the anthropic adapter throws (no audio input).
 ```
+
+Dictation caveat: Gemini transcribes *silence or hiss* as confident invented
+speech no matter how the prompt is worded (tested), and with food-diary framing
+the invention is a plausible meal. So the transcribe prompt carries no food
+context, and the client measures the mic level while recording (AnalyserNode)
+and refuses to send a clip that never rose above room noise.
 
 (base64 JSON only — the client downscales to a JPEG data URL before upload, so
 multipart was unnecessary.)
@@ -294,6 +308,9 @@ UI's count line solves. Confirmed items go through `create_food` (serving =
   passthrough, the `normalizeShape` single-food lift, and every
   `normalizePortion` branch (per-piece `quantityG` corrected, missing third of
   count/unit/unitGrams filled in, stray count dropped when there's no unit).
+- **Transcription:** MIME→format mapping, the `input_audio` request shape,
+  transcript parsing (fenced / bare text / empty), size and type rejection,
+  the anthropic refusal, and the AI-off error.
 - **No live-model tests** in CI (non-deterministic, needs keys); one manual
   smoke checklist in this doc.
 

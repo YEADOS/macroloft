@@ -424,6 +424,14 @@ export const apiReadLabel = (imageBase64: string, mimeType: string) =>
     body: JSON.stringify({ imageBase64, mimeType }),
   });
 
+/** Speech → text: one recorded clip (MediaRecorder output) through the AI provider. */
+export const apiTranscribe = (audioBase64: string, mimeType: string, signal?: AbortSignal) =>
+  http<{ text: string }>("/ai/transcribe", {
+    method: "POST",
+    body: JSON.stringify({ audioBase64, mimeType }),
+    signal,
+  });
+
 export const apiTestAi = () => http<AiTestResult>("/ai/test", { method: "POST" });
 
 export const apiCreateSlot = (input: { name: string; permanent?: boolean }) =>

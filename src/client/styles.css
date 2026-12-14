@@ -256,3 +256,21 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); }
   width: 2px;
   background: var(--group);
 }
+
+/* Dictate key (components/Dictate.tsx): live mic-level bars + a working spinner */
+.rec-bar {
+  transform: scaleY(0.2);
+  transform-origin: center;
+  transition: transform 80ms linear;
+}
+.dictate-spin {
+  border-radius: 999px;
+  animation: dictate-spin 700ms linear infinite;
+}
+@keyframes dictate-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rec-bar { transition: none; }
+  .dictate-spin { animation-duration: 2s; }
+}

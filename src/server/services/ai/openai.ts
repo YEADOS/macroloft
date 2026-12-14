@@ -3,7 +3,7 @@ import type { AiProvider } from "./provider";
 import { postJson } from "./fetch";
 
 /**
- * OpenAI /chat/completions with a vision message. Works for OpenAI, OpenRouter,
+ * OpenAI /chat/completions with a vision (or audio) message. Works for OpenAI, OpenRouter,
  * Groq, DeepSeek, Together, Gemini's compat endpoint, and every local runner
  * (Ollama, LM Studio, vLLM, llama.cpp). `response_format: json_object` nudges
  * JSON where supported; the vision service tolerates providers that ignore it.
@@ -21,7 +21,7 @@ export function openAiProvider(cfg: AiConfig): AiProvider {
         body: {
           model: cfg.model,
           temperature: 0.2,
-          max_tokens: 1024,
+          max_tokens: req.maxTokens ?? 1024,
           response_format: { type: "json_object" },
           messages: [
             {
@@ -32,6 +32,12 @@ export function openAiProvider(cfg: AiConfig): AiProvider {
                   type: "image_url",
                   image_url: { url: `data:${img.mimeType};base64,${img.base64}` },
                 })),
+                // OpenRouter/OpenAI chat-completions audio part. Gemini on
+                // OpenRouter takes webm/mp4/wav/mp3/ogg; OpenAI's own audio
+                // models only take wav/mp3.
+                ...(req.audio
+                  ? [{ type: "input_audio", input_audio: { data: req.audio.base64, format: req.audio.format } }]
+                  : []),
               ],
             },
           ],

@@ -8,6 +8,7 @@ const { extractJson } = await import("./ai/extract");
 const { getProvider } = await import("./ai/provider");
 const config = await import("./ai/config");
 const { estimateFoodFromPhoto, estimateFoodFromText } = await import("./vision");
+const transcribe = await import("./transcribe");
 
 beforeAll(() => {
   migrate(db, { migrationsFolder: `${import.meta.dir}/../../../drizzle` });
@@ -294,5 +295,69 @@ describe("estimateFoodFromText", () => {
 
   test("rejects an empty description", async () => {
     await expect(estimateFoodFromText("   ")).rejects.toThrow(/Describe the food/);
+  });
+});
+
+describe("transcribeAudio", () => {
+  const reply = (content: string) => stubFetch({ choices: [{ message: { content } }] });
+  const setOpenAi = () =>
+    config.setAiConfig({
+      enabled: true,
+      provider: "openai-compatible",
+      baseUrl: "https://openrouter.ai/api/v1",
+      model: "google/gemini-3-flash-preview",
+      apiKey: "sk-test",
+    });
+
+  beforeAll(setOpenAi);
+
+  test("maps MediaRecorder MIME types to provider formats", () => {
+    expect(transcribe.audioFormatFromMime("audio/webm;codecs=opus")).toBe("webm");
+    expect(transcribe.audioFormatFromMime("audio/mp4")).toBe("mp4");
+    expect(transcribe.audioFormatFromMime("audio/x-m4a")).toBe("m4a");
+    expect(transcribe.audioFormatFromMime("audio/mpeg")).toBe("mp3");
+    expect(transcribe.audioFormatFromMime("image/png")).toBeNull();
+  });
+
+  test("sends one input_audio part with base64 + format, no image parts", async () => {
+    const calls = reply('{"text": "A flat white and a banana."}');
+    const out = await transcribe.transcribeAudio("data:audio/webm;base64,QUJD", "audio/webm;codecs=opus");
+    expect(out).toEqual({ text: "A flat white and a banana." });
+    const body = JSON.parse(calls[0]!.init.body as string);
+    const parts = body.messages[0].content;
+    expect(parts[0].type).toBe("text");
+    expect(parts.filter((p: { type: string }) => p.type === "image_url")).toHaveLength(0);
+    expect(parts[1]).toEqual({ type: "input_audio", input_audio: { data: "QUJD", format: "webm" } });
+    expect(body.max_tokens).toBe(2048);
+  });
+
+  test("parses fenced JSON, bare text, and an empty transcript", () => {
+    expect(transcribe.parseTranscript('```json\n{"text":" two eggs "}\n```')).toBe("two eggs");
+    expect(transcribe.parseTranscript("two eggs on toast")).toBe("two eggs on toast");
+    expect(transcribe.parseTranscript('{"text":""}')).toBe("");
+    expect(() => transcribe.parseTranscript('{"foo":1}')).toThrow(/no transcript/);
+  });
+
+  test("rejects an unsupported type and an over-long clip before calling out", async () => {
+    const calls = reply('{"text":"x"}');
+    await expect(transcribe.transcribeAudio("QUJD", "audio/x-unknown")).rejects.toThrow(/Unsupported audio type/);
+    await expect(
+      transcribe.transcribeAudio("A".repeat(transcribe.MAX_AUDIO_BASE64 + 1), "audio/mp4"),
+    ).rejects.toThrow(/under 3 minutes/);
+    expect(calls).toHaveLength(0);
+  });
+
+  test("anthropic provider says plainly it can't take audio", async () => {
+    config.setAiConfig({ provider: "anthropic" });
+    const calls = reply('{"text":"x"}');
+    await expect(transcribe.transcribeAudio("QUJD", "audio/mp4")).rejects.toThrow(/doesn't/);
+    expect(calls).toHaveLength(0);
+    setOpenAi();
+  });
+
+  test("AI off is a clear error", async () => {
+    config.setAiConfig({ enabled: false });
+    await expect(transcribe.transcribeAudio("QUJD", "audio/mp4")).rejects.toThrow(/AI is off/);
+    setOpenAi();
   });
 });

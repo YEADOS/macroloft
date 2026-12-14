@@ -91,8 +91,15 @@ camera opens from the key and the shots ride into `AddSheet` via `initialFiles`
 the AI tab (description + photo dropzone) rather than the camera — a photo is
 never required. Quick macros has a "Fill with AI" box that runs the text
 estimate and sums its items into P/C/F + label. Description boxes carry a
-`components/Dictate.tsx` mic (browser speech recognition; hidden where
-unsupported). AI surfaces use the `--ai` token / `.ai-box`, nothing else does.
+`components/Dictate.tsx` Speak key: tap to record (MediaRecorder — webm/opus
+on Chrome, mp4/AAC on iOS), tap again to stop (it never stops on a pause; 3 min
+safety cap, counted down in the key), then `POST /api/ai/transcribe` sends the clip
+through the configured AI provider (`services/transcribe.ts`, an `input_audio`
+part; the anthropic adapter refuses audio with a clear error) and the words are
+appended to the field. Not the Web Speech API: iOS home-screen apps don't get it
+and it end-points on the first pause. Every phase (mic prompt, recording,
+transcribing) is cancelled by tapping the key again. A clip whose mic level never
+rose above room noise is not sent — Gemini invents whole sentences for silence. AI surfaces use the `--ai` token / `.ai-box`, nothing else does.
 
 New food reads top-down: name → serving (size, servings in pack, pieces) →
 nutrition per **serving** (default) ⇄ 100 g → I had. A label scan lands per

@@ -12,6 +12,7 @@ import * as pepsi from "../services/pepsi";
 import * as photos from "../services/photos";
 import * as slots from "../services/slots";
 import * as vision from "../services/vision";
+import * as transcribe from "../services/transcribe";
 import { maskedAiConfig, setAiConfig } from "../services/ai/config";
 
 export const api = new Hono();
@@ -338,6 +339,21 @@ api.post(
   async (c) => {
     const { imageBase64, mimeType } = c.req.valid("json");
     return c.json(await vision.readNutritionLabel(imageBase64, mimeType));
+  },
+);
+api.post(
+  "/ai/transcribe",
+  zValidator(
+    "json",
+    z.object({
+      // One recorded clip, base64 (raw or data: URL), as MediaRecorder made it.
+      audioBase64: z.string().min(1).max(transcribe.MAX_AUDIO_BASE64 + 100),
+      mimeType: z.string().regex(/^(audio|video)\//, "expected an audio/* MIME type"),
+    }),
+  ),
+  async (c) => {
+    const { audioBase64, mimeType } = c.req.valid("json");
+    return c.json(await transcribe.transcribeAudio(audioBase64, mimeType));
   },
 );
 api.get("/ai/config", (c) => c.json(maskedAiConfig()));
