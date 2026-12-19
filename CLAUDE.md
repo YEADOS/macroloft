@@ -115,6 +115,19 @@ and it end-points on the first pause. Every phase (mic prompt, recording,
 transcribing) is cancelled by tapping the key again. A clip whose mic level never
 rose above room noise is not sent — Gemini invents whole sentences for silence. AI surfaces use the `--ai` token / `.ai-box`, nothing else does.
 
+"Log my day" is the diary's AI bar (`components/AiBar.tsx`, pinned above the
+phone tab bar): one message → `POST /api/ai/parse-day` (`services/daylog.ts`)
+→ `DayReview.tsx` → `POST /api/diary/log-day`. The model only *reads* the message:
+it splits items, says each one's section, and points at the person's saved meals
+and last 200 logged foods by id. Numbers come from those rows; only an item that
+matches nothing gets an AI estimate (created as a custom food on log). Amounts:
+said > count × serving > last logged amount. Sections: said (carried forward to
+following items) > the model's guess (flagged) > the last said > the time-of-day
+section; only permanent sections. An item already in that section today is
+pre-skipped ("Add anyway"). Entries whose numbers are AI estimates carry
+`diary_entries.ai_estimate = 1` (photo scans, day-log guesses, Quick "Fill with
+AI") and show an "AI guess" tag in the diary.
+
 New food reads top-down: name → serving (size, servings in pack, pieces) →
 nutrition per **serving** (default) ⇄ 100 g → I had. A label scan lands per
 serving when the panel has a serving size, using the printed per-serving column

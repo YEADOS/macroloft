@@ -23,6 +23,8 @@ export interface LogFoodInput {
   mealName?: string;
   /** Local wall-clock "HH:MM" to stamp the entry at; defaults to right now. */
   time?: string;
+  /** The food's numbers are an AI estimate (photo scan, AI guess): tag the entry. */
+  aiEstimate?: boolean;
 }
 
 function resolveQuantity(input: LogFoodInput, servings: { name: string; grams: number }[]): number {
@@ -65,6 +67,7 @@ export function logFood(input: LogFoodInput): DiaryEntry {
       sugarsG: per100(food.sugarsG, quantityG),
       fibreG: per100(food.fibreG, quantityG),
       sodiumMg: per100(food.sodiumMg, quantityG),
+      aiEstimate: input.aiEstimate ? 1 : 0,
       loggedAt: input.time ? epochForLocalTime(date, input.time) : Date.now(),
     })
     .returning()
@@ -83,6 +86,8 @@ export interface LogQuickInput {
   date?: string;
   /** Local wall-clock "HH:MM" to stamp the entry at; defaults to right now. */
   time?: string;
+  /** Macros came from "Fill with AI": tag the entry. */
+  aiEstimate?: boolean;
 }
 
 export function logQuick(input: LogQuickInput): DiaryEntry {
@@ -94,6 +99,7 @@ export function logQuick(input: LogQuickInput): DiaryEntry {
       slot: validateSlot(input.slot),
       kind: "quick",
       label: input.label ?? null,
+      aiEstimate: input.aiEstimate ? 1 : 0,
       energyKcal:
         input.energyKcal ??
         round1(kcalFromMacros(input.proteinG, input.carbsG, input.fatG)),

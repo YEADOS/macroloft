@@ -20,6 +20,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import DayGauge from "../components/DayGauge";
 import AddSheet, { type AddStart } from "../components/AddSheet";
 import AiBar from "../components/AiBar";
+import DayReview from "../components/DayReview";
 import Plant from "../components/Plant";
 import Icon from "../components/Icon";
 import { KCAL_CELL, MacroCells, MacroHeader, SlotTotals, type NutrMode } from "../components/MacroTable";
@@ -267,7 +268,10 @@ function EntryRow({
         )}
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm">{entry.label ?? entry.foodName ?? "…"}</div>
-          <div className="text-xs text-muted md:hidden">{amountLabel(entry)}</div>
+          <div className="flex items-center gap-1.5 text-xs text-muted">
+            <span className="md:hidden">{amountLabel(entry)}</span>
+            {entry.aiEstimate ? <AiGuessTag /> : null}
+          </div>
         </div>
         <span className="hidden w-36 shrink-0 truncate text-xs text-muted md:block">{amountLabel(entry)}</span>
         <div className="flex shrink-0 items-baseline gap-3">
@@ -582,6 +586,18 @@ function DateBar({ date, onChange }: { date: string; onChange: (d: string) => vo
  * view (List / Timeline), which numbers (Macros / Fibre · Na — in Timeline it
  * still switches the gauge), and Select → meal for the list.
  */
+/** Marks an entry whose numbers are an AI estimate rather than real food data. */
+function AiGuessTag() {
+  return (
+    <span
+      className="px-1.5 font-mono text-[10px] text-ai"
+      style={{ background: "color-mix(in oklab, var(--ai) 18%, var(--surface))" }}
+    >
+      AI guess
+    </span>
+  );
+}
+
 function DiaryTools({
   view,
   mode,
@@ -660,7 +676,9 @@ function QuickLog({ onLog }: { onLog: (start: AddStart) => void }) {
 
 export default function Diary() {
   const [date, setDate] = useState(todayStr());
-  const [adding, setAdding] = useState<{ slot: string; start: AddStart; files?: File[]; hint?: string } | null>(null);
+  const [adding, setAdding] = useState<{ slot: string; start: AddStart; files?: File[] } | null>(null);
+  // A message from the AI bar, being read into diary items for review.
+  const [dayText, setDayText] = useState<string | null>(null);
   const [mode, setMode] = useState<NutrMode>(
     () => (localStorage.getItem("nutrMode") as NutrMode) ?? "macros",
   );
@@ -800,7 +818,7 @@ export default function Diary() {
 
   const aiBar = (
     <AiBar
-      onDescribe={(hint) => setAdding({ slot: slotForNow(slotList), start: "describe", hint })}
+      onDescribe={setDayText}
       onPick={(start, files) => logNow(start, files)}
     />
   );
@@ -1084,12 +1102,25 @@ export default function Diary() {
         </div>
       )}
 
+      {dayText && day.data && (
+        <DayReview
+          text={dayText}
+          date={date}
+          slot={slotForNow(slotList)}
+          slots={day.data.slotList.filter((s) => s.permanent).map((s) => s.name)}
+          onClose={() => setDayText(null)}
+          onDone={() => {
+            setDayText(null);
+            refresh();
+          }}
+        />
+      )}
+
       {adding && (
         <AddSheet
           slot={adding.slot}
           start={adding.start}
           initialFiles={adding.files}
-          initialHint={adding.hint}
           slots={slotList.map((s) => s.name)}
           date={date}
           onClose={() => setAdding(null)}

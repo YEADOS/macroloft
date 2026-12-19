@@ -13,6 +13,7 @@ import * as photos from "../services/photos";
 import * as slots from "../services/slots";
 import * as vision from "../services/vision";
 import * as transcribe from "../services/transcribe";
+import * as daylog from "../services/daylog";
 import { maskedAiConfig, setAiConfig } from "../services/ai/config";
 
 export const api = new Hono();
@@ -81,6 +82,7 @@ api.post(
       mealLogId: z.string().min(1).max(64).optional(),
       mealName: z.string().min(1).optional(),
       time: timeStr.optional(),
+      aiEstimate: z.boolean().optional(),
     }),
   ),
   (c) => {
@@ -101,6 +103,7 @@ api.post(
       slot,
       date: dateStr.optional(),
       time: timeStr.optional(),
+      aiEstimate: z.boolean().optional(),
     }),
   ),
   (c) => {
@@ -355,6 +358,33 @@ api.post(
   async (c) => {
     const { audioBase64, mimeType } = c.req.valid("json");
     return c.json(await transcribe.transcribeAudio(audioBase64, mimeType));
+  },
+);
+// "Log my day": read one message into a proposal (nothing is logged yet)…
+api.post(
+  "/ai/parse-day",
+  zValidator(
+    "json",
+    z.object({
+      text: z.string().min(1).max(4000),
+      date: dateStr.optional(),
+      // Section for items the message never places (the picker / time of day).
+      slot: z.string().min(1).optional(),
+    }),
+  ),
+  async (c) => {
+    const { text, date, slot } = c.req.valid("json");
+    return c.json(await daylog.parseDay(text, date, slot));
+  },
+);
+// …then log the items the person kept, as checked.
+api.post(
+  "/diary/log-day",
+  zValidator("json", z.object({ date: dateStr, items: z.array(daylog.commitItemSchema).min(1).max(60) })),
+  (c) => {
+    const { date, items } = c.req.valid("json");
+    const res = daylog.commitDay(date, items);
+    return c.json({ ...res, day: diary.getDay(date) }, 201);
   },
 );
 api.get("/ai/config", (c) => c.json(maskedAiConfig()));

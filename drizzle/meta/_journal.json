@@ -36,6 +36,13 @@
       "when": 1785232390795,
       "tag": "0004_fancy_silver_fox",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797668708152,
+      "tag": "0005_nice_slipstream",
+      "breakpoints": true
     }
   ]
 }

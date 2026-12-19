@@ -1,0 +1,1 @@
+ALTER TABLE `diary_entries` ADD `ai_estimate` integer DEFAULT 0 NOT NULL;

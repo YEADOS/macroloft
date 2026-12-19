@@ -100,6 +100,8 @@ export const diaryEntries = sqliteTable(
     sugarsG: real("sugars_g"),
     fibreG: real("fibre_g"),
     sodiumMg: real("sodium_mg"),
+    /** 1 when the numbers came from an AI estimate (photo scan, AI guess) — shown as a tag. */
+    aiEstimate: integer("ai_estimate").notNull().default(0),
     loggedAt: integer("logged_at").notNull(),
   },
   (t) => [

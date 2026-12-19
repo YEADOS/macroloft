@@ -55,6 +55,8 @@ export interface Entry {
   loggedAt: number;
   /** `loggedAt` as local wall-clock "HH:MM" — used by the timeline view. */
   time: string;
+  /** 1 when the numbers came from an AI estimate — the diary tags it "AI guess". */
+  aiEstimate: number;
   energyKcal: number;
   proteinG: number;
   carbsG: number;
@@ -290,6 +292,8 @@ export const apiLogFood = (input: {
   mealName?: string;
   /** Local "HH:MM" to stamp the entry at; omit for right now. */
   time?: string;
+  /** Numbers are an AI estimate — tagged "AI guess" in the diary. */
+  aiEstimate?: boolean;
 }) => http<{ entry: Entry; day: Day }>("/diary/entries", { method: "POST", body: JSON.stringify(input) });
 
 export const apiLogQuick = (input: {
@@ -302,6 +306,7 @@ export const apiLogQuick = (input: {
   date?: string;
   /** Local "HH:MM" to stamp the entry at; omit for right now. */
   time?: string;
+  aiEstimate?: boolean;
 }) => http<{ entry: Entry; day: Day }>("/diary/quick", { method: "POST", body: JSON.stringify(input) });
 
 export const apiLogMeal = (input: { mealId: number; slot: Slot; date?: string; scale?: number }) =>
@@ -386,6 +391,46 @@ export const apiEstimatePhoto = (
   });
 
 /** Estimate a meal from a written description alone — no photo. */
+// ── "log my day" ─────────────────────────────────────────────────────────
+export interface Per100 { energyKcal: number; proteinG: number; carbsG: number; fatG: number }
+export interface DayAlternative {
+  foodId: number;
+  name: string;
+  brand: string | null;
+  source: string;
+  per100: Per100;
+  servingG: number | null;
+}
+export interface DayItem {
+  key: string;
+  text: string;
+  slot: string;
+  slotInferred: boolean;
+  source: "meal" | "history" | "database" | "ai";
+  name: string;
+  brand: string | null;
+  foodId?: number;
+  mealId?: number;
+  estimate?: { name: string; energyKcal?: number; proteinG: number; carbsG: number; fatG: number; satFatG?: number; sugarsG?: number; fibreG?: number; sodiumMg?: number };
+  quantityG: number;
+  amountNote: string | null;
+  lastAmount: boolean;
+  per100: Per100 | null;
+  mealTotals?: Per100;
+  duplicate: boolean;
+  alternatives: DayAlternative[];
+}
+export interface DayProposal { date: string; items: DayItem[]; dropped: string[] }
+export type DayCommitItem =
+  | { kind: "food"; foodId: number; quantityG: number; slot: string }
+  | { kind: "meal"; mealId: number; slot: string }
+  | { kind: "ai"; food: NonNullable<DayItem["estimate"]>; quantityG: number; slot: string };
+
+export const apiParseDay = (text: string, date: string, slot?: string, signal?: AbortSignal) =>
+  http<DayProposal>("/ai/parse-day", { method: "POST", body: JSON.stringify({ text, date, slot }), signal });
+export const apiLogDay = (date: string, items: DayCommitItem[]) =>
+  http<{ logged: number }>("/diary/log-day", { method: "POST", body: JSON.stringify({ date, items }) });
+
 export const apiEstimateText = (description: string, totalWeightG?: number) =>
   http<MealEstimate>("/ai/estimate", {
     method: "POST",

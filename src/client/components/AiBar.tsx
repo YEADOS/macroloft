@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Link } from "react-router";
 import Icon from "./Icon";
 import Composer from "./Composer";
@@ -20,6 +20,8 @@ export default function AiBar({
 }) {
   const ai = useAiConfig();
   const [text, setText] = useState("");
+  // The diary mounts one bar per layout (phone pin, tablet, side panel): unique ids.
+  const id = useId();
 
   if (!ai.data) return null;
   if (!ai.data.enabled)
@@ -43,7 +45,7 @@ export default function AiBar({
 
   return (
     <Composer
-      id="ai-bar"
+      id={id}
       variant="bar"
       value={text}
       onChange={setText}

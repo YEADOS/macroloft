@@ -187,7 +187,7 @@ export default function PhotoReview({
               : { name: "serving", grams: quantityG },
           ],
         });
-        await apiLogFood({ foodId: food.id, quantityG, slot, date, time: time || undefined, mealLogId, mealName: groupName });
+        await apiLogFood({ foodId: food.id, quantityG, slot, date, time: time || undefined, mealLogId, mealName: groupName, aiEstimate: true });
       }
       setLogged(true);
       for (const k of ["search", "recent", "food"]) qc.invalidateQueries({ queryKey: [k] });
