@@ -350,6 +350,7 @@ export default function AddSheet({
   onClose,
   start = "search",
   initialFiles,
+  initialHint,
 }: {
   slot: string;
   slots: string[];
@@ -364,6 +365,8 @@ export default function AddSheet({
   start?: AddStart;
   /** Shots already taken by the diary's AI launcher — meal photos, or one label. */
   initialFiles?: File[];
+  /** A description sent from the diary's AI bar: estimated straight away. */
+  initialHint?: string;
 }) {
   const [slot, setSlot] = useState(initialSlot);
   // Optional log time (local "HH:MM"); empty means "now", stamped server-side.
@@ -395,7 +398,7 @@ export default function AddSheet({
   // Optional user hint sent with the photo(s) — ingredients the camera can't see
   // (honey on the rice cakes), cooking method, or portion. Doubles as the whole
   // input when no photo is attached ("a Hungry Jack's storm with small chips").
-  const [photoHint, setPhotoHint] = useState("");
+  const [photoHint, setPhotoHint] = useState(initialHint ?? "");
   // Optional weighed total for the whole plate — pins the sum of item weights.
   const [photoWeight, setPhotoWeight] = useState("");
   // Label scan (New food tab): the AI read fires straight off the capture, so
@@ -635,7 +638,13 @@ export default function AddSheet({
   // Photos handed over by the diary's AI launcher: load them once on open.
   const seeded = useRef(false);
   useEffect(() => {
-    if (seeded.current || !initialFiles?.length) return;
+    if (seeded.current) return;
+    if (initialHint && !initialFiles?.length) {
+      seeded.current = true;
+      void runEstimate();
+      return;
+    }
+    if (!initialFiles?.length) return;
     seeded.current = true;
     if (start === "label") scanLabelFile(initialFiles[0]!);
     else addPhotos(initialFiles);

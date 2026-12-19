@@ -19,7 +19,7 @@ import { humanDate, kcal, g, shiftDate, todayStr } from "../lib/format";
 import { useQueryClient } from "@tanstack/react-query";
 import DayGauge from "../components/DayGauge";
 import AddSheet, { type AddStart } from "../components/AddSheet";
-import AiLauncher from "../components/AiLauncher";
+import AiBar from "../components/AiBar";
 import Plant from "../components/Plant";
 import Icon from "../components/Icon";
 import { KCAL_CELL, MacroCells, MacroHeader, SlotTotals, type NutrMode } from "../components/MacroTable";
@@ -420,7 +420,7 @@ function MealGroup({
   );
 }
 
-function AddSection({ onCreated }: { onCreated: (slot: DiarySlot) => void }) {
+function AddSection({ onCreated, chip }: { onCreated: (slot: DiarySlot) => void; chip?: boolean }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [permanent, setPermanent] = useState(true);
@@ -430,14 +430,18 @@ function AddSection({ onCreated }: { onCreated: (slot: DiarySlot) => void }) {
     return (
       <button
         onClick={() => setOpen(true)}
-        className="mt-3 min-h-[48px] w-full border border-dashed border-strong font-mono text-xs uppercase tracking-[0.08em] text-muted hover:text-ink"
+        className={
+          chip
+            ? "min-h-[44px] border border-dashed border-strong px-3.5 font-mono text-xs text-muted hover:text-ink"
+            : "mt-3 min-h-[48px] w-full border border-dashed border-strong font-mono text-xs uppercase tracking-[0.08em] text-muted hover:text-ink"
+        }
       >
-        + Section
+        + {chip ? "section" : "Section"}
       </button>
     );
 
   return (
-    <div className="panel mt-3 p-3">
+    <div className={`panel p-3 ${chip ? "basis-full" : "mt-3"}`}>
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="plaque">New section</span>
@@ -593,34 +597,40 @@ function DiaryTools({
   onMode: (m: NutrMode) => void;
   onSelect: () => void;
 }) {
-  const key = (on: boolean) =>
-    `min-h-[48px] px-2 text-[13px] ${
-      on ? "panel font-medium text-ink shadow-[inset_0_-2px_0_var(--accent)]" : "panel text-muted active:bg-raised md:hover:text-ink"
+  // Phone: one row — two segmented pairs and the select key. Desktop: a strip.
+  const seg = (on: boolean) =>
+    `min-h-[44px] flex-1 px-1.5 font-mono text-[12px] md:flex-none md:px-4 md:font-sans md:text-[13px] ${
+      on ? "bg-raised text-ink shadow-[inset_0_-2px_0_var(--accent)]" : "text-muted active:bg-raised md:hover:text-ink"
     }`;
   return (
-    <div className="grid gap-1.5 md:flex md:flex-wrap md:items-center">
-      <div className="grid grid-cols-4 gap-1.5 md:flex md:gap-1">
-        <button onClick={() => onView("list")} className={`${key(view === "list")} md:px-4`}>
+    <div className="flex gap-1.5 md:flex-wrap md:items-center">
+      <div className="panel flex min-w-0 flex-1 md:flex-none">
+        <button onClick={() => onView("list")} className={seg(view === "list")}>
           List
         </button>
-        <button onClick={() => onView("timeline")} className={`${key(view === "timeline")} md:px-4`}>
+        <button onClick={() => onView("timeline")} className={seg(view === "timeline")}>
           Timeline
         </button>
-        <button onClick={() => onMode("macros")} className={`${key(mode === "macros")} md:ml-2 md:px-4`}>
+      </div>
+      <div className="panel flex min-w-0 flex-1 md:ml-1 md:flex-none">
+        <button onClick={() => onMode("macros")} className={seg(mode === "macros")}>
           Macros
         </button>
-        <button onClick={() => onMode("nutrients")} title="Fibre · sugar · sodium" className={`${key(mode === "nutrients")} md:px-4`}>
-          Fibre · Na
+        <button onClick={() => onMode("nutrients")} title="Fibre · sugar · sodium" className={seg(mode === "nutrients")}>
+          Fibre·Na
         </button>
       </div>
       {view === "list" && (
         <button
           onClick={onSelect}
+          aria-label={selecting ? "Cancel select" : "Select foods → meal"}
           title="Pick logged foods and save them as a meal — on a desktop, shift-click a row to start"
-          className={`flex items-center justify-center gap-2 md:ml-2 md:px-4 ${key(selecting)}`}
+          className={`panel flex min-h-[44px] w-12 shrink-0 items-center justify-center gap-2 md:ml-1 md:w-auto md:px-4 md:text-[13px] ${
+            selecting ? "bg-raised text-ink shadow-[inset_0_-2px_0_var(--accent)]" : "text-muted active:bg-raised md:hover:text-ink"
+          }`}
         >
-          <Icon name={selecting ? "x" : "check"} />
-          {selecting ? "Cancel select" : "Select → meal"}
+          <Icon name={selecting ? "x" : "check"} className="h-[18px] w-[18px]" />
+          <span className="hidden md:inline">{selecting ? "Cancel select" : "Select → meal"}</span>
         </button>
       )}
     </div>
@@ -650,7 +660,7 @@ function QuickLog({ onLog }: { onLog: (start: AddStart) => void }) {
 
 export default function Diary() {
   const [date, setDate] = useState(todayStr());
-  const [adding, setAdding] = useState<{ slot: string; start: AddStart; files?: File[] } | null>(null);
+  const [adding, setAdding] = useState<{ slot: string; start: AddStart; files?: File[]; hint?: string } | null>(null);
   const [mode, setMode] = useState<NutrMode>(
     () => (localStorage.getItem("nutrMode") as NutrMode) ?? "macros",
   );
@@ -700,6 +710,11 @@ export default function Diary() {
           .map((e) => e.slot),
       ]
     : [];
+
+  // Section chip whose × has been tapped once (removal needs a second tap).
+  const [armed, setArmed] = useState<string | null>(null);
+  const filled = slotList.filter((s) => (day.data?.slots[s.name] ?? []).length > 0);
+  const empty = slotList.filter((s) => (day.data?.slots[s.name] ?? []).length === 0);
 
   const logNow = (start: AddStart = "search", files?: File[]) =>
     setAdding({ slot: slotForNow(slotList), start, files });
@@ -782,17 +797,18 @@ export default function Diary() {
     />
   );
 
-  const summary = day.data && (
-    <>
-      <DayGauge day={day.data} mode={mode} />
-      <PepsiStrip date={date} />
-      <AiLauncher onPick={(start, files) => logNow(start, files)} />
-    </>
+  const aiBar = (
+    <AiBar
+      onDescribe={(hint) => setAdding({ slot: slotForNow(slotList), start: "describe", hint })}
+      onPick={(start, files) => logNow(start, files)}
+    />
   );
+  const summary = day.data && <DayGauge day={day.data} mode={mode} footer={<PepsiStrip date={date} bare />} />;
 
   return (
     // Extra bottom room while the selection bar floats over the page.
-    <div className={`lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-8 ${selecting ? "pb-20" : ""}`}>
+    // Phone: room under the last section for the pinned AI bar (or the selection bar).
+    <div className={`pb-24 md:pb-0 lg:grid ${selecting ? "md:pb-20" : ""} lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-8`}>
       <div className="min-w-0">
         <header className="mb-3 flex items-center justify-between gap-2">
           <DateBar date={date} onChange={setDate} />
@@ -800,7 +816,10 @@ export default function Diary() {
         {day.data && <div className="mb-3 hidden md:block">{tools}</div>}
 
         {/* phone and narrow screens: the gauge leads; wide screens move it to the side panel */}
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-2 lg:hidden">{summary}</div>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2 lg:hidden">
+          {summary}
+          <div className="hidden md:block">{aiBar}</div>
+        </div>
 
         {day.data && <div className="mt-3.5 md:hidden">{tools}</div>}
 
@@ -825,13 +844,13 @@ export default function Diary() {
 
         {day.data && view === "list" && (
           <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-2.5 md:mt-0">
-            {slotList.map((slot, i) => {
+            {filled.map((slot, i) => {
               const entries = day.data!.slots[slot.name] ?? [];
               const t = day.data!.slotTotals[slot.name];
-              const removable = !isDefaultSlot(slot.name) && entries.length === 0 && slot.id > 0;
+              const removable = false; // only empty sections can go, and those are chips below
               // Move relative to the neighbour on screen, not a hidden one-off between.
-              const above = slotList.slice(0, i).reverse().find((s) => s.id > 0);
-              const below = slotList.slice(i + 1).find((s) => s.id > 0);
+              const above = filled.slice(0, i).reverse().find((s) => s.id > 0);
+              const below = filled.slice(i + 1).find((s) => s.id > 0);
               const movable = !isCoreSlot(slot.name) && slot.id > 0 && !selecting;
               const move = async (anchor: DiarySlot, where: "before" | "after") => {
                 await apiMoveSlot(slot.id, anchor.id, where);
@@ -943,21 +962,61 @@ export default function Diary() {
               );
             })}
 
-            <AddSection
-              onCreated={(slot) => {
-                if (!slot.permanent) setEphemeral((e) => [...e, { slot, forDate: date }]);
-                refresh();
-              }}
-            />
-
-            {Object.values(day.data.slots).every((s) => s.length === 0) && (
-              <div className="flex flex-col items-center py-8 text-center">
+            {filled.length === 0 && (
+              <div className="flex flex-col items-center pb-2 pt-6 text-center">
                 <Plant className="h-24 w-24" />
                 <div className="mt-3 text-sm text-muted">
-                  Nothing logged {humanDate(date).toLowerCase()}. Tap + on a section to add food.
+                  Nothing logged {humanDate(date).toLowerCase()}. Tell the AI bar what you ate, or tap a section.
                 </div>
               </div>
             )}
+
+            {/* Empty sections fold into a row of chips: still one tap to log into,
+                without a "nothing logged yet" panel each. */}
+            <div className="mt-1">
+              {empty.length > 0 && <div className="plaque mb-2">Nothing yet · tap to add</div>}
+              <div className="flex flex-wrap gap-1.5">
+                {empty.map((slot) => {
+                  const removable = !isDefaultSlot(slot.name) && slot.id > 0;
+                  return (
+                    <span key={slot.name} className="panel flex items-stretch">
+                      <button
+                        onClick={() => setAdding({ slot: slot.name, start: "search" })}
+                        className="min-h-[44px] px-3.5 font-mono text-xs active:bg-raised md:hover:bg-raised"
+                      >
+                        + {slot.name}
+                      </button>
+                      {removable && (
+                        // Two taps: the first arms it, the second removes the section.
+                        <button
+                          onClick={async () => {
+                            if (armed !== slot.name) return setArmed(slot.name);
+                            setArmed(null);
+                            await apiDeleteSlot(slot.id);
+                            setEphemeral((e) => e.filter((s) => s.slot.id !== slot.id));
+                            refresh();
+                          }}
+                          onBlur={() => setArmed((a) => (a === slot.name ? null : a))}
+                          aria-label={armed === slot.name ? `Confirm removing ${slot.name}` : `Remove the ${slot.name} section`}
+                          className={`grid min-w-9 place-items-center px-1 font-mono text-[11px] ${
+                            armed === slot.name ? "bg-danger px-2.5 text-white" : "text-muted active:text-danger md:hover:text-danger"
+                          }`}
+                        >
+                          {armed === slot.name ? "remove" : <Icon name="x" className="h-3.5 w-3.5" />}
+                        </button>
+                      )}
+                    </span>
+                  );
+                })}
+                <AddSection
+                  chip
+                  onCreated={(slot) => {
+                    if (!slot.permanent) setEphemeral((e) => [...e, { slot, forDate: date }]);
+                    refresh();
+                  }}
+                />
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -966,9 +1025,20 @@ export default function Diary() {
       <aside className="hidden lg:block">
         <div className="sticky top-8 grid grid-cols-[minmax(0,1fr)] gap-2.5">
           {summary}
+          {aiBar}
           <QuickLog onLog={logNow} />
         </div>
       </aside>
+
+      {/* phone: the AI bar rides just above the tab bar on every scroll position */}
+      {day.data && !selecting && (
+        <div
+          className="fixed inset-x-0 z-30 border-t rule bg-bg px-3 pb-[22px] pt-2 md:hidden"
+          style={{ bottom: "calc(60px + env(safe-area-inset-bottom))" }}
+        >
+          {aiBar}
+        </div>
+      )}
 
       {selecting && (
         <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 mt-4 md:bottom-6 lg:col-span-2">
@@ -1018,6 +1088,7 @@ export default function Diary() {
           slot={adding.slot}
           start={adding.start}
           initialFiles={adding.files}
+          initialHint={adding.hint}
           slots={slotList.map((s) => s.name)}
           date={date}
           onClose={() => setAdding(null)}

@@ -4,10 +4,10 @@ import { kcal, g } from "../lib/format";
 import { funEquivalent, shuffledOrder } from "../lib/equivalents";
 
 /**
- * One macro as a dimension row: label, a measured span with end ticks (the
- * target), the eaten part drawn heavy in the series colour, then the reading.
+ * One macro as a compact column: label, a thin measured bar to the target,
+ * then the reading — three of these sit side by side under the big number.
  */
-function MacroDim({
+function MacroCol({
   label,
   eaten,
   target,
@@ -20,19 +20,15 @@ function MacroDim({
 }) {
   const pct = target ? Math.min(100, (eaten / target) * 100) : 0;
   return (
-    <div className="grid grid-cols-[3.75rem_minmax(0,1fr)_6.75rem] items-center gap-2.5 whitespace-nowrap font-mono text-[11.5px]">
-      <span className="plaque">{label}</span>
-      {target ? (
-        <span className="dim-track">
-          <span className="dim-fill" style={{ width: `${pct}%`, background: color }} />
-        </span>
-      ) : (
-        <span className="h-px" style={{ background: "var(--line)" }} />
-      )}
-      <span className="text-right text-muted">
-        <span className="text-ink">{g(eaten)}</span>
-        {target ? ` / ${g(target)}` : ""} g
-      </span>
+    <div className="min-w-0">
+      <div className="plaque">{label}</div>
+      <div className="my-1.5 h-[3px]" style={{ background: "var(--line)" }}>
+        <div className="h-full" style={{ width: `${pct}%`, background: color }} />
+      </div>
+      <div className="whitespace-nowrap font-mono text-[12px]">
+        {g(eaten)}
+        <span className="text-muted">{target ? `/${g(target)}` : ""} g</span>
+      </div>
     </div>
   );
 }
@@ -133,9 +129,12 @@ function EnergyDim({ eaten, target }: { eaten: number; target: number }) {
 export default function DayGauge({
   day,
   mode = "macros",
+  footer,
 }: {
   day: Day;
   mode?: "macros" | "nutrients";
+  /** Rides along at the bottom of the panel (the Pepsi tally). */
+  footer?: React.ReactNode;
 }) {
   const target = day.goals?.energyKcal ?? null;
   const eaten = day.totals.energyKcal;
@@ -163,10 +162,10 @@ export default function DayGauge({
       {target !== null && <EnergyDim eaten={eaten} target={target} />}
 
       {mode === "macros" ? (
-        <div className="mt-5 grid gap-3">
-          <MacroDim label="Protein" eaten={day.totals.proteinG} target={day.goals?.proteinG ?? null} color="var(--chart-protein)" />
-          <MacroDim label="Carbs" eaten={day.totals.carbsG} target={day.goals?.carbsG ?? null} color="var(--chart-carbs)" />
-          <MacroDim label="Fat" eaten={day.totals.fatG} target={day.goals?.fatG ?? null} color="var(--chart-fat)" />
+        <div className="mt-5 grid grid-cols-3 gap-4">
+          <MacroCol label="Protein" eaten={day.totals.proteinG} target={day.goals?.proteinG ?? null} color="var(--chart-protein)" />
+          <MacroCol label="Carbs" eaten={day.totals.carbsG} target={day.goals?.carbsG ?? null} color="var(--chart-carbs)" />
+          <MacroCol label="Fat" eaten={day.totals.fatG} target={day.goals?.fatG ?? null} color="var(--chart-fat)" />
         </div>
       ) : (
         <div className="mt-5 grid grid-cols-4 gap-3">
@@ -176,6 +175,7 @@ export default function DayGauge({
           <NutrientCell label="Sodium" value={day.totals.sodiumMg} unit="mg" />
         </div>
       )}
+      {footer && <div className="-mx-4 -mb-4 mt-4 border-t rule">{footer}</div>}
     </section>
   );
 }

@@ -108,11 +108,11 @@ export function PepsiRail() {
  * The diary's strip: the viewed day's cans, one image per can, so a glance says
  * "three in" without reading a number. Explicit − / + buttons do the counting.
  */
-export function PepsiStrip({ date }: { date: string }) {
+export function PepsiStrip({ date, bare }: { date: string; bare?: boolean }) {
   const { stats, bump } = usePepsiTally(date);
   if (!stats) return null;
   return (
-    <div className="panel flex items-center gap-3 py-1.5 pl-3 pr-1.5">
+    <div className={`${bare ? "" : "panel "}flex items-center gap-3 py-1.5 pl-3 pr-1.5`}>
       <Cans count={stats.count} max={8} className="h-9 w-auto" />
       <div className="min-w-0 flex-1">
         <div className="text-sm">

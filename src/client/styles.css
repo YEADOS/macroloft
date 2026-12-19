@@ -294,3 +294,15 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); }
   .rec-bar { transition: none; }
   .dictate-spin { animation-duration: 2s; }
 }
+
+/* the diary's pinned AI bar: one line, keys beside it, AI tint */
+.composer-bar { background: color-mix(in oklab, var(--ai) 10%, var(--surface)); border-color: var(--line-strong); }
+.composer-field-bar { padding: 0.6rem 0.65rem; min-height: 44px; }
+
+/* MacroLoft β (staging): a small fixed badge so it's never mistaken for prod */
+html[data-stage="beta"] body::after {
+  content: "β staging";
+  position: fixed; top: calc(env(safe-area-inset-top) + 4px); right: 6px; z-index: 60;
+  padding: 2px 6px; font: 500 10px/1.4 var(--font-mono, monospace); letter-spacing: .08em;
+  text-transform: uppercase; background: var(--text); color: var(--bg); pointer-events: none;
+}

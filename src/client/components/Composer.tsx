@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import Icon from "./Icon";
 import { clock, MAX_MS, useDictate, WARN_MS } from "./Dictate";
 
@@ -26,6 +26,8 @@ export default function Composer({
   placeholder,
   autoFocus,
   maxLength = 500,
+  variant = "box",
+  extraKeys,
 }: {
   id: string;
   value: string;
@@ -40,6 +42,14 @@ export default function Composer({
   placeholder?: string;
   autoFocus?: boolean;
   maxLength?: number;
+  /**
+   * "box" (default): a roomy field with its keys on a row underneath.
+   * "bar": one line with the keys beside it, for pinning above the tab bar;
+   * the mic becomes the send key once there's text, chat-app style.
+   */
+  variant?: "box" | "bar";
+  /** Extra keys before the mic in the bar (photo, label scan); hidden while there's text. */
+  extraKeys?: ReactNode;
 }) {
   const d = useDictate({ value, onChange });
   const field = useRef<HTMLTextAreaElement>(null);
@@ -89,6 +99,94 @@ export default function Composer({
 
   const key = "flex h-11 w-11 shrink-0 items-center justify-center disabled:opacity-35";
 
+  const discardKey = d.phase === "recording" && (
+    <button type="button" onClick={d.cancel} aria-label="Discard recording" className={`${key} text-muted active:text-ink`}>
+      <Icon name="x" className="h-5 w-5" />
+    </button>
+  );
+  const micKey = d.supported && (
+    <button
+      type="button"
+      onClick={d.onTap}
+      disabled={busy && !talking}
+      aria-label={
+        d.phase === "recording"
+          ? "Stop recording"
+          : d.phase === "idle"
+            ? "Dictate"
+            : d.phase === "starting"
+              ? "Cancel"
+              : "Cancel transcription"
+      }
+      aria-pressed={d.phase === "recording"}
+      className={`${key} ${d.phase === "recording" ? "bg-ai text-on-ai" : "text-ai active:bg-raised"}`}
+    >
+      {d.phase === "recording" ? (
+        <span className="h-3.5 w-3.5 bg-on-ai" aria-hidden />
+      ) : d.phase === "idle" ? (
+        <Icon name="mic" className="h-[22px] w-[22px]" />
+      ) : (
+        <Icon name="x" className="h-5 w-5" />
+      )}
+    </button>
+  );
+  const sendKey = (
+    <button type="button" onClick={onSubmit} disabled={!sendLive} aria-label={submitLabel} className={`${key} bg-ai text-on-ai`}>
+      <Icon name="right" className="h-5 w-5" strokeWidth={2.2} />
+    </button>
+  );
+  const errorBox = d.error && (
+    <button
+      type="button"
+      role="alert"
+      onClick={d.onErrorTap}
+      className="mt-1.5 flex min-h-[44px] w-full items-center border border-danger bg-raised px-3 py-2 text-left font-mono text-[11px] leading-snug text-danger"
+    >
+      {d.error}
+    </button>
+  );
+  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // Enter sends on a keyboard-and-mouse device; on a phone it's a newline.
+    if (e.key === "Enter" && !e.shiftKey && window.matchMedia("(pointer: fine)").matches) {
+      e.preventDefault();
+      if (sendLive) onSubmit();
+    }
+  };
+
+  if (variant === "bar") {
+    const typed = value.trim().length > 0;
+    return (
+      <div>
+        {errorBox && <div className="mb-1.5">{errorBox}</div>}
+        <div className="composer composer-bar" data-active={talking || undefined}>
+          {status && (
+            <div className="px-3 pt-2 font-mono text-[11px]" aria-live="polite">
+              {status}
+            </div>
+          )}
+          <div className="flex items-end gap-0.5 p-1">
+            <textarea
+              ref={field}
+              id={id}
+              value={value}
+              onChange={(e) => onChange(e.target.value)}
+              onKeyDown={onKeyDown}
+              disabled={busy}
+              rows={1}
+              maxLength={maxLength}
+              placeholder={placeholder}
+              className="composer-field composer-field-bar min-w-0 flex-1"
+            />
+            {!typed && !talking && !busy && extraKeys}
+            {discardKey}
+            {(!typed || talking) && micKey}
+            {typed && !talking && sendKey}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div>
       <div
@@ -104,13 +202,7 @@ export default function Composer({
           id={id}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => {
-            // Enter sends on a keyboard-and-mouse device; on a phone it's a newline.
-            if (e.key === "Enter" && !e.shiftKey && window.matchMedia("(pointer: fine)").matches) {
-              e.preventDefault();
-              if (sendLive) onSubmit();
-            }
-          }}
+          onKeyDown={onKeyDown}
           disabled={busy}
           autoFocus={autoFocus}
           rows={2}
@@ -123,61 +215,13 @@ export default function Composer({
             {status}
           </div>
 
-          {d.phase === "recording" && (
-            <button type="button" onClick={d.cancel} aria-label="Discard recording" className={`${key} text-muted active:text-ink`}>
-              <Icon name="x" className="h-5 w-5" />
-            </button>
-          )}
-
-          {d.supported && (
-            <button
-              type="button"
-              onClick={d.onTap}
-              disabled={busy && !talking}
-              aria-label={
-                d.phase === "recording"
-                  ? "Stop recording"
-                  : d.phase === "idle"
-                    ? "Dictate"
-                    : d.phase === "starting"
-                      ? "Cancel"
-                      : "Cancel transcription"
-              }
-              aria-pressed={d.phase === "recording"}
-              className={`${key} ${d.phase === "recording" ? "bg-ai text-on-ai" : "text-ai active:bg-raised"}`}
-            >
-              {d.phase === "recording" ? (
-                <span className="h-3.5 w-3.5 bg-on-ai" aria-hidden />
-              ) : d.phase === "idle" ? (
-                <Icon name="mic" className="h-[22px] w-[22px]" />
-              ) : (
-                <Icon name="x" className="h-5 w-5" />
-              )}
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={onSubmit}
-            disabled={!sendLive}
-            aria-label={submitLabel}
-            className={`${key} bg-ai text-on-ai`}
-          >
-            <Icon name="right" className="h-5 w-5" strokeWidth={2.2} />
-          </button>
+          {discardKey}
+          {micKey}
+          {sendKey}
         </div>
       </div>
 
-      {d.error && (
-        <button
-          type="button"
-          role="alert"
-          onClick={d.onErrorTap}
-          className="mt-1.5 flex min-h-[44px] w-full items-center border border-danger bg-raised px-3 py-2 text-left font-mono text-[11px] leading-snug text-danger"
-        >
-          {d.error}
-        </button>
-      )}
+      {errorBox}
     </div>
   );
 }
