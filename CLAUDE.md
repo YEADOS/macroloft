@@ -50,8 +50,9 @@ bun run staging:up     # (staging tree) build + run MacroLoft β on :3010
 Staging ("MacroLoft β"): a git worktree at `~/macroloft-staging` on branch
 `staging`, its own container (`docker/compose.staging.yml`, :3010) and its own
 copy of the db, served to the phone at `https://<host>.<tailnet>.ts.net:8450`.
-New UI work lands there first; it reaches prod by merging `staging` into `main`
-and rebuilding from `~/macroloft`. Never build prod from the staging tree.
+Work goes straight to `main` by default; staging is only for a big or uncertain
+feature, when Nick asks for it. Staged work reaches prod by merging `staging`
+into `main` and rebuilding from `~/macroloft`. Never build prod from the staging tree.
 
 Keep this list truthful as scripts are added — update it in the same change.
 
@@ -86,16 +87,16 @@ The Pepsi Max counter is a tally, not food: `pepsi_days` holds one row per day
 with a can (`services/pepsi.ts`, `GET|POST /api/pepsi`), zero-energy so it never
 touches diary nutrient math, and an emptied day deletes its row so "days with a
 can" stays honest. `components/PepsiCounter.tsx` has both faces — `PepsiRail`
-(today's cans) under the desktop nav links, `PepsiStrip` in the diary (under the
-gauge on phone, in the wide-screen side panel), one can image per can beside a
+(today's cans) under the desktop nav links, `PepsiStrip` in the diary (the footer
+row of the gauge panel, `bare`), one can image per can beside a
 − / + stepper. Both count against the client-local date, like diary entries. The can PNG in `client/public/` is cut
 out of an Open Food Facts product photo (CC BY-SA).
 
-AI has one front door on the diary: `components/AiLauncher.tsx` ("Log with AI",
-under the Pepsi strip — on phone below the gauge, on desktop in the side panel)
-expands to Describe · Photo · Label scan. Photo and Label are file inputs, so the
-camera opens from the key and the shots ride into `AddSheet` via `initialFiles`
-(`start` = `photo` / `describe` / `label`). The add sheet's own AI scan key opens
+AI has one front door on the diary: the AI bar (`components/AiBar.tsx`, a
+`Composer` in its one-row `bar` variant), pinned above the phone tab bar and
+inline on wider screens. Text and dictation go to "Log my day" (below); its camera
+and label keys are file inputs, so the camera opens from the key and the shots
+ride into `AddSheet` via `initialFiles` (`start` = `photo` / `label`). The add sheet's own AI scan key opens
 the AI tab (description + photo dropzone) rather than the camera — a photo is
 never required. Quick macros has a "Fill with AI" box that runs the text
 estimate and sums its items into P/C/F + label. Both AI description boxes are a
