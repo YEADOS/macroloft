@@ -686,6 +686,7 @@ export default function Diary() {
     qc.invalidateQueries({ queryKey: ["day"] });
     qc.invalidateQueries({ queryKey: ["summary"] });
     qc.invalidateQueries({ queryKey: ["recent"] });
+    qc.invalidateQueries({ queryKey: ["custom-foods"] });
   };
   const setModePersist = (m: NutrMode) => {
     setMode(m);

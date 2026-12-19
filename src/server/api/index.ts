@@ -41,6 +41,7 @@ api.get("/foods/recent", (c) => {
   const s = c.req.query("slot");
   return c.json(foods.recentFoods(limit, s || undefined));
 });
+api.get("/foods/custom", (c) => c.json(foods.listCustomFoods()));
 api.get("/foods/barcode/:code", (c) => {
   const food = foods.getFoodByBarcode(c.req.param("code"));
   return food ? c.json(food) : c.json({ error: "no product with that barcode" }, 404);

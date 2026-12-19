@@ -17,6 +17,7 @@ import {
   useFoodSearch,
   useMeals,
   useRecentFoods,
+  useCustomFoods,
   type Food,
   type MealEstimate,
 } from "../lib/api";
@@ -33,14 +34,25 @@ export type AddStart = "search" | "photo" | "describe" | "label" | "barcode";
 
 const sourceTag = { afcd: "AFCD", off: "OFF", custom: "MINE" } as const;
 
+type ListTab = "recent" | "frequent" | "meals" | "mine";
+const LIST_TABS: [ListTab, string][] = [
+  ["recent", "Recent"],
+  ["frequent", "Frequent"],
+  ["meals", "Meals"],
+  ["mine", "My foods"],
+];
+
 function FoodRow({
   food,
   onPick,
   onQuickLog,
   portionG,
   selected = false,
+  note,
 }: {
   food: Food;
+  /** A short mono prefix for the meta line ("75×" in Frequent). */
+  note?: string;
   onPick: (f: Food) => void;
   /** Recents: log the last portion again in one tap. */
   onQuickLog?: () => void;
@@ -61,6 +73,7 @@ function FoodRow({
           <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
             <span className="shrink-0 bg-raised px-1 font-mono text-[9.5px] tracking-[0.08em]">{sourceTag[food.source]}</span>
             <span className="truncate">
+              {note ? `${note} · ` : ""}
               {food.brand ? `${food.brand} · ` : ""}
               {portionG != null ? `${g(portionG)} g` : serving ? `${serving.name} · per 100 g` : "per 100 g"}
               {` · P ${g(food.proteinG * scale)} · C ${g(food.carbsG * scale)} · F ${g(food.fatG * scale)}`}
@@ -406,6 +419,8 @@ export default function AddSheet({
   const [labelBusy, setLabelBusy] = useState(false);
   const search = useFoodSearch(q);
   const recent = useRecentFoods();
+  const custom = useCustomFoods();
+  const [listTab, setListTab] = useState<ListTab>("recent");
   const meals = useMeals();
   const editingMeal = meals.data?.find((m) => m.id === editingMealId);
   const aiConfig = useAiConfig();
@@ -718,44 +733,42 @@ export default function AddSheet({
         }`}
       >
       <div className={wide ? "h-full min-w-0 overflow-y-auto px-6 pb-8 pt-5" : "mx-auto max-w-2xl px-4 py-4 pb-16"}>
-        <div className={`sticky top-0 z-10 flex items-center justify-between gap-3 bg-bg py-1.5 ${wide ? "-mx-6 px-6" : "-mx-4 px-4"}`}>
-          <div className="min-w-0">
-            <div className="plaque">Add to</div>
-            <select
-              value={slot}
-              onChange={(e) => setSlot(e.target.value)}
-              className="max-w-full !border-0 !bg-transparent !p-0 font-display !text-2xl font-bold capitalize tracking-tight"
-            >
-              {(slots.length > 0 ? slots : [slot]).map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </div>
-          <button onClick={onClose} className="min-h-[44px] shrink-0 bg-surface px-4 font-mono text-xs text-muted active:bg-raised md:hover:text-ink">
-            Close
-          </button>
-        </div>
-
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-xs text-muted">
-          <label className="flex min-h-[40px] items-center gap-2 bg-surface pl-2.5 pr-1">
+        {/* One line: section · time · date · close. */}
+        <div className={`sticky top-0 z-10 flex items-center gap-1.5 bg-bg py-1.5 ${wide ? "-mx-6 px-6" : "-mx-4 px-4"}`}>
+          <select
+            value={slot}
+            onChange={(e) => setSlot(e.target.value)}
+            aria-label="Add to section"
+            className="min-w-0 flex-1 truncate !border-0 !bg-transparent !p-0 font-display !text-2xl font-bold capitalize tracking-tight"
+          >
+            {(slots.length > 0 ? slots : [slot]).map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+          <label className="flex min-h-[44px] shrink-0 items-center gap-1.5 bg-surface pl-2.5 pr-1 font-mono text-xs text-muted">
             <Icon name="clock" />
             <input
               type="time"
               value={time}
               onChange={(e) => setTime(e.target.value)}
               aria-label="Log time"
-              className={`!border-0 !bg-transparent !p-0 font-mono md:!text-xs ${time ? "" : "w-0 opacity-0"}`}
+              className={`!border-0 !bg-transparent !p-0 font-mono md:!text-xs ${time ? "w-[4.6rem]" : "w-0 opacity-0"}`}
             />
-            {!time && <span className="pointer-events-none -ml-2 pr-1.5 text-ink">now</span>}
+            {!time && <span className="pointer-events-none -ml-1.5 pr-1.5 text-ink">now</span>}
           </label>
           {time && (
-            <button onClick={() => setTime("")} className="min-h-[40px] bg-surface px-2.5 active:text-ink md:hover:text-ink">
-              reset to now
+            <button onClick={() => setTime("")} aria-label="Reset time to now" className="min-h-[44px] shrink-0 bg-surface px-2 font-mono text-xs text-muted active:text-ink">
+              ×
             </button>
           )}
-          <span className="flex min-h-[40px] items-center bg-surface px-2.5">{humanDate(date)}</span>
+          <span className="flex min-h-[44px] shrink-0 items-center bg-surface px-2.5 font-mono text-xs text-muted">
+            {humanDate(date)}
+          </span>
+          <button onClick={onClose} aria-label="Close" className="grid h-11 w-11 shrink-0 place-items-center bg-surface text-muted active:bg-raised md:hover:text-ink">
+            <Icon name="x" className="h-[18px] w-[18px]" />
+          </button>
         </div>
 
         {tab !== "search" && (
@@ -800,18 +813,22 @@ export default function AddSheet({
                   </div>
                 ) : (
                   <>
-                    <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+                    <div className="mt-2.5 grid grid-cols-4 gap-1.5">
                       {/* Opens the AI tab rather than the camera: a description
                           alone is a valid input, and a file picker here made the
                           photo look mandatory. The tab's dropzone is one tap away. */}
-                      <button onClick={() => goTab("photo")} className={keyCls}>
+                      <button onClick={() => goTab("photo")} className={keyCls} style={{ background: "color-mix(in oklab, var(--ai) 12%, var(--surface))" }}>
                         <Icon name="sparkle" className="h-5 w-5 text-ai" />
-                        AI scan
+                        AI
+                      </button>
+                      <button onClick={() => setScanning(true)} className={keyCls}>
+                        <Icon name="barcode" className="h-5 w-5" />
+                        Barcode
                       </button>
                       {aiOn ? (
                         <label className={keyCls}>
                           <Icon name="label" className="h-5 w-5 text-ai" />
-                          Label scan
+                          Label
                           <input
                             type="file"
                             accept="image/*"
@@ -827,75 +844,114 @@ export default function AddSheet({
                       ) : (
                         <button onClick={() => goTab("new")} className={keyCls}>
                           <Icon name="label" className="h-5 w-5" />
-                          Label scan
+                          Label
                         </button>
                       )}
-                      <button onClick={() => setScanning(true)} className={keyCls}>
-                        <Icon name="barcode" className="h-5 w-5" />
-                        Barcode
-                      </button>
                       <button onClick={() => goTab("quick")} className={keyCls}>
                         <Icon name="bolt" className="h-5 w-5" />
                         Quick
                       </button>
-                      <button onClick={() => { goTab("meals"); setBuildingMeal(true); }} className={keyCls}>
-                        <Icon name="stack" className="h-5 w-5" />
-                        New meal
-                      </button>
-                      <button onClick={() => goTab("new")} className={keyCls}>
-                        <Icon name="pen" className="h-5 w-5" />
-                        New food
-                      </button>
                     </div>
 
-                    {!!meals.data?.length && (
-                      <>
-                        <div className="plaque mb-1.5 mt-4">My meals · tap to log</div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {meals.data.slice(0, 6).map((m) => (
-                            <button
-                              key={m.id}
-                              disabled={busy}
-                              onClick={() => run(() => apiLogMeal({ mealId: m.id, slot, date }))}
-                              className="flex min-h-[44px] items-center gap-2 px-3 text-[13px] active:brightness-110"
-                              style={{ background: "color-mix(in oklab, var(--group) 14%, var(--surface))" }}
-                            >
-                              <span className="font-semibold text-group">{m.name}</span>
-                              <span className="font-mono text-xs text-muted">{kcal(m.totals.energyKcal)}</span>
-                            </button>
-                          ))}
-                          <button
-                            onClick={() => goTab("meals")}
-                            className="min-h-[44px] bg-surface px-3 font-mono text-xs text-muted active:bg-raised md:hover:text-ink"
-                          >
-                            All meals ›
-                          </button>
-                        </div>
-                      </>
+                    {/* All your history, four ways in. New food / New meal sit at
+                        the top of their own tabs so a long list never buries them. */}
+                    <div role="tablist" className="mt-4 flex border-b rule">
+                      {LIST_TABS.map(([id, label]) => (
+                        <button
+                          key={id}
+                          role="tab"
+                          aria-selected={listTab === id}
+                          onClick={() => setListTab(id)}
+                          className={`min-h-[44px] flex-1 font-mono text-[12px] ${
+                            listTab === id ? "text-ink shadow-[inset_0_-2px_0_var(--accent)]" : "text-muted active:text-ink md:hover:text-ink"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {(listTab === "recent" || listTab === "frequent") && (
+                      <div className="panel mt-2 px-1">
+                        {(listTab === "frequent"
+                          ? [...(recent.data ?? [])].sort((a, b) => b.timesLogged - a.timesLogged || b.lastUsedAt - a.lastUsedAt)
+                          : recent.data ?? []
+                        ).map((r) => (
+                          <FoodRow
+                            key={r.food.id}
+                            food={r.food}
+                            portionG={r.lastQuantityG}
+                            note={listTab === "frequent" ? `${r.timesLogged}×` : undefined}
+                            selected={picked?.id === r.food.id}
+                            onPick={() => pick(r.food, r.lastQuantityG)}
+                            onQuickLog={() =>
+                              run(() =>
+                                apiLogFood({ foodId: r.food.id, quantityG: r.lastQuantityG, slot, date, time: time || undefined }),
+                              )
+                            }
+                          />
+                        ))}
+                        {recent.data?.length === 0 && (
+                          <div className="py-8 text-center text-sm text-muted">
+                            Nothing logged yet. Search to add your first food.
+                          </div>
+                        )}
+                      </div>
                     )}
 
-                    <div className="plaque mb-1.5 mt-4">Recent · last portion</div>
-                    <div className="panel px-1">
-                      {recent.data?.map((r) => (
-                        <FoodRow
-                          key={r.food.id}
-                          food={r.food}
-                          portionG={r.lastQuantityG}
-                          selected={picked?.id === r.food.id}
-                          onPick={() => pick(r.food, r.lastQuantityG)}
-                          onQuickLog={() =>
-                            run(() =>
-                              apiLogFood({ foodId: r.food.id, quantityG: r.lastQuantityG, slot, date, time: time || undefined }),
-                            )
-                          }
-                        />
-                      ))}
-                      {recent.data?.length === 0 && (
-                        <div className="py-8 text-center text-sm text-muted">
-                          Nothing logged here yet. Search to add your first food.
+                    {listTab === "meals" && (
+                      <div className="mt-2 grid gap-1.5">
+                        <button
+                          onClick={() => { goTab("meals"); setBuildingMeal(true); }}
+                          className="min-h-[44px] border border-dashed border-strong font-mono text-xs text-muted active:text-ink md:hover:text-ink"
+                        >
+                          + New meal
+                        </button>
+                        <div className="panel px-1">
+                          {meals.data?.map((m) => (
+                            <div key={m.id} className="flex items-center gap-2 py-1 pl-2.5">
+                              <button onClick={() => goTab("meals")} className="min-w-0 flex-1 py-1.5 text-left">
+                                <div className="truncate text-[15px] font-semibold text-group">{m.name}</div>
+                                <div className="font-mono text-[11px] text-muted">
+                                  {m.items.length} items · P {g(m.totals.proteinG)} · C {g(m.totals.carbsG)} · F {g(m.totals.fatG)}
+                                </div>
+                              </button>
+                              <span className="font-mono text-sm">{kcal(m.totals.energyKcal)}</span>
+                              <button
+                                disabled={busy}
+                                onClick={() => run(() => apiLogMeal({ mealId: m.id, slot, date }))}
+                                aria-label={`Log ${m.name}`}
+                                className="grid h-11 w-11 shrink-0 place-items-center bg-raised active:bg-strong"
+                              >
+                                <Icon name="plus" className="h-[18px] w-[18px]" />
+                              </button>
+                            </div>
+                          ))}
+                          {meals.data?.length === 0 && (
+                            <div className="py-8 text-center text-sm text-muted">No saved meals yet.</div>
+                          )}
                         </div>
-                      )}
-                    </div>
+                      </div>
+                    )}
+
+                    {listTab === "mine" && (
+                      <div className="mt-2 grid gap-1.5">
+                        <button
+                          onClick={() => goTab("new")}
+                          className="min-h-[44px] border border-dashed border-strong font-mono text-xs text-muted active:text-ink md:hover:text-ink"
+                        >
+                          + New food
+                        </button>
+                        <div className="panel px-1">
+                          {custom.data?.map((f) => (
+                            <FoodRow key={f.id} food={f} onPick={() => pick(f)} selected={picked?.id === f.id} />
+                          ))}
+                          {custom.data?.length === 0 && (
+                            <div className="py-8 text-center text-sm text-muted">No foods of your own yet.</div>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </>
                 )}
               </>

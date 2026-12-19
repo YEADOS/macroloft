@@ -138,6 +138,19 @@ export function getFood(id: number): FoodWithServings | null {
   return { ...food, servings };
 }
 
+/** Every custom food you've made (logged or not), newest first. */
+export function listCustomFoods(): FoodWithServings[] {
+  const rows = db
+    .select({ id: foods.id })
+    .from(foods)
+    .where(and(eq(foods.source, "custom"), eq(foods.isDeleted, 0)))
+    .all();
+  return rows
+    .map((r) => getFood(r.id))
+    .filter((f): f is FoodWithServings => !!f)
+    .sort((a, b) => b.createdAt - a.createdAt);
+}
+
 export function getFoodByBarcode(barcode: string): FoodWithServings | null {
   const food = db
     .select()

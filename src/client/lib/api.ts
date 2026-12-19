@@ -231,6 +231,9 @@ export const useRecentFoods = (slot?: string) =>
       http<RecentFood[]>(`/foods/recent?limit=500${slot ? `&slot=${slot}` : ""}`),
   });
 
+export const useCustomFoods = () =>
+  useQuery({ queryKey: ["custom-foods"], queryFn: () => http<Food[]>("/foods/custom") });
+
 export const useFood = (id: number | null) =>
   useQuery({
     queryKey: ["food", id],

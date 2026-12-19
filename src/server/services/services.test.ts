@@ -453,3 +453,15 @@ describe("entry times (timeline feature)", () => {
     expect(settings.localTimeOfDay(updated.loggedAt)).toBe("18:45");
   });
 });
+
+describe("listCustomFoods", () => {
+  test("lists only your own, live foods, newest first", () => {
+    const a = foods.createCustomFood({ name: "Mine A", proteinG: 1, carbsG: 1, fatG: 1 });
+    const b = foods.createCustomFood({ name: "Mine B", proteinG: 1, carbsG: 1, fatG: 1 });
+    foods.deleteCustomFood(a.id);
+    const list = foods.listCustomFoods();
+    expect(list.every((f) => f.source === "custom")).toBe(true);
+    expect(list.some((f) => f.id === a.id)).toBe(false);
+    expect(list.some((f) => f.id === b.id)).toBe(true);
+  });
+});
