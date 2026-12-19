@@ -42,8 +42,16 @@ bun run import:off     # needs duckdb CLI + data/sources/off/food.parquet
 bun run scripts/refresh-foods.ts   # re-download OFF parquet + re-import
 bun run backup         # VACUUM INTO data/backups/ (safe on the live db), keeps newest 14
 bun test
-docker compose -f docker/compose.yml up --build
+docker compose -f docker/compose.yml up --build    # prod: ONLY from ~/macroloft on main
+bun run staging:db     # (staging tree) copy the live db into its ./data
+bun run staging:up     # (staging tree) build + run MacroLoft β on :3010
 ```
+
+Staging ("MacroLoft β"): a git worktree at `~/macroloft-staging` on branch
+`staging`, its own container (`docker/compose.staging.yml`, :3010) and its own
+copy of the db, served to the phone at `https://<host>.<tailnet>.ts.net:8450`.
+New UI work lands there first; it reaches prod by merging `staging` into `main`
+and rebuilding from `~/macroloft`. Never build prod from the staging tree.
 
 Keep this list truthful as scripts are added — update it in the same change.
 

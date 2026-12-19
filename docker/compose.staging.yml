@@ -1,0 +1,25 @@
+# MacroLoft β: a staging copy to try new work on the phone before it reaches
+# the real app. Run it from the staging worktree (~/macroloft-staging, branch
+# `staging`) so it builds that tree's code; it serves its own copy of the
+# database (that tree's ./data, refreshed with `bun run staging:db`), so
+# nothing logged here touches the real diary.
+#
+#   bun run staging:db   # copy the live db into this tree's ./data
+#   bun run staging:up   # build + start on :3010
+#
+# Phone: https://<host>.<tailnet>.ts.net:8450 via
+#   tailscale serve --bg --https=8450 http://localhost:3010
+name: macroloft-staging
+services:
+  macroloft-staging:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: macroloft-staging
+    restart: unless-stopped
+    ports:
+      - "3010:3000"
+    environment:
+      AI_API_KEY: ${AI_API_KEY:-}
+    volumes:
+      - ../data:/data

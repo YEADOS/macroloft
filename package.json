@@ -13,6 +13,8 @@
     "import:afcd": "bun run scripts/import-afcd.ts",
     "import:off": "bun run scripts/import-off.ts",
     "backup": "bun run scripts/backup.ts",
+    "staging:db": "bun run scripts/staging-db.ts",
+    "staging:up": "docker compose -f docker/compose.staging.yml up -d --build",
     "test": "bun test"
   },
   "dependencies": {
