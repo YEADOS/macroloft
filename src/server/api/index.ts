@@ -380,10 +380,17 @@ api.post(
 // …then log the items the person kept, as checked.
 api.post(
   "/diary/log-day",
-  zValidator("json", z.object({ date: dateStr, items: z.array(daylog.commitItemSchema).min(1).max(60) })),
+  zValidator(
+    "json",
+    z.object({
+      date: dateStr,
+      items: z.array(daylog.commitItemSchema).max(60),
+      weightKg: z.number().min(25).max(350).optional(),
+    }),
+  ),
   (c) => {
-    const { date, items } = c.req.valid("json");
-    const res = daylog.commitDay(date, items);
+    const { date, items, weightKg } = c.req.valid("json");
+    const res = daylog.commitDay(date, items, weightKg);
     return c.json({ ...res, day: diary.getDay(date) }, 201);
   },
 );

@@ -125,7 +125,8 @@ matches nothing gets an AI estimate (created as a custom food on log). Amounts:
 said > count × serving > last logged amount. Sections: said (carried forward to
 following items) > the model's guess (flagged) > the last said > the time-of-day
 section; only permanent sections. An item already in that section today is
-pre-skipped ("Add anyway"). Entries whose numbers are AI estimates carry
+pre-skipped ("Add anyway"). A weigh-in said in the message ("weighed 76 kg") comes back as
+`weighIn` and is logged with the food via `logWeight` (replacing that day's). Entries whose numbers are AI estimates carry
 `diary_entries.ai_estimate = 1` (photo scans, day-log guesses, Quick "Fill with
 AI") and show an "AI guess" tag in the diary.
 

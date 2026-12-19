@@ -420,7 +420,13 @@ export interface DayItem {
   duplicate: boolean;
   alternatives: DayAlternative[];
 }
-export interface DayProposal { date: string; items: DayItem[]; dropped: string[] }
+export interface DayProposal {
+  date: string;
+  items: DayItem[];
+  dropped: string[];
+  /** A weigh-in said in the message, and the one already logged that day. */
+  weighIn: { weightKg: number; existingKg: number | null } | null;
+}
 export type DayCommitItem =
   | { kind: "food"; foodId: number; quantityG: number; slot: string }
   | { kind: "meal"; mealId: number; slot: string }
@@ -428,8 +434,11 @@ export type DayCommitItem =
 
 export const apiParseDay = (text: string, date: string, slot?: string, signal?: AbortSignal) =>
   http<DayProposal>("/ai/parse-day", { method: "POST", body: JSON.stringify({ text, date, slot }), signal });
-export const apiLogDay = (date: string, items: DayCommitItem[]) =>
-  http<{ logged: number }>("/diary/log-day", { method: "POST", body: JSON.stringify({ date, items }) });
+export const apiLogDay = (date: string, items: DayCommitItem[], weightKg?: number) =>
+  http<{ logged: number; weighedIn: boolean }>("/diary/log-day", {
+    method: "POST",
+    body: JSON.stringify({ date, items, weightKg }),
+  });
 
 export const apiEstimateText = (description: string, totalWeightG?: number) =>
   http<MealEstimate>("/ai/estimate", {

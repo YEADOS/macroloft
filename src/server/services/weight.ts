@@ -1,4 +1,4 @@
-import { and, asc, gte, lte } from "drizzle-orm";
+import { and, asc, eq, gte, lte } from "drizzle-orm";
 import { db } from "../db/client";
 import { weighIns, type WeighIn } from "../db/schema";
 import { round1 } from "../../shared/nutrition";
@@ -15,6 +15,11 @@ export function logWeight(weightKg: number, date?: string, note?: string): Weigh
     })
     .returning()
     .get();
+}
+
+/** The weigh-in logged on one day, if any. */
+export function getWeighIn(date: string): WeighIn | null {
+  return db.select().from(weighIns).where(eq(weighIns.date, date)).get() ?? null;
 }
 
 export interface WeightPoint extends WeighIn {

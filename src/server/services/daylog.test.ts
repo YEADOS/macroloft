@@ -10,6 +10,7 @@ const foods = await import("./foods");
 const diary = await import("./diary");
 const mealsSvc = await import("./meals");
 const daylog = await import("./daylog");
+const weight = await import("./weight");
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -91,6 +92,27 @@ describe("parseDay", () => {
     reply({ items: [{ slot: null, foodId: 999999, name: "ghost", estimate: { proteinG: 1, carbsG: 1, fatG: 1, portionG: 10 } }] });
     const out = await daylog.parseDay("ghost", DATE, "snacks");
     expect(out.items[0]).toMatchObject({ source: "ai", slot: "snacks", slotInferred: true });
+  });
+});
+
+describe("weigh-ins", () => {
+  test("a weight in the message comes back with today's existing one", async () => {
+    weight.logWeight(75.8, DATE);
+    reply({ weightKg: 76.04, items: [] });
+    const out = await daylog.parseDay("weighed in at 76 kilos", DATE, "snacks");
+    expect(out.weighIn).toEqual({ weightKg: 76, existingKg: 75.8 });
+    expect(out.items).toEqual([]);
+  });
+
+  test("an impossible reading is dropped", async () => {
+    reply({ weightKg: 7.6, items: [] });
+    expect((await daylog.parseDay("7.6", DATE, "snacks")).weighIn).toBeNull();
+  });
+
+  test("a weight alone logs, replacing the day's weigh-in", () => {
+    expect(daylog.commitDay(DATE, [], 76.2)).toEqual({ logged: 0, weighedIn: true });
+    expect(weight.getWeighIn(DATE)?.weightKg).toBe(76.2);
+    expect(() => daylog.commitDay(DATE, [])).toThrow();
   });
 });
 

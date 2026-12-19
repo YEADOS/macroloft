@@ -58,6 +58,8 @@ export default function DayReview({
 }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [dropped, setDropped] = useState<string[]>([]);
+  // A weigh-in read from the message: logged with the food unless skipped.
+  const [weigh, setWeigh] = useState<{ kg: string; existingKg: number | null; skip: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -73,6 +75,7 @@ export default function DayReview({
       .then((p) => {
         setRows(p.items.map((i) => ({ ...i, skip: i.duplicate })));
         setDropped(p.dropped);
+        setWeigh(p.weighIn ? { kg: String(p.weighIn.weightKg), existingKg: p.weighIn.existingKg, skip: false } : null);
       })
       .catch((e: Error) => e.name !== "AbortError" && setError(e.message));
     return () => ctrl.abort();
@@ -95,6 +98,9 @@ export default function DayReview({
   const fromYours = rows?.filter((r) => r.source === "history" || r.source === "meal").length ?? 0;
   const skipped = rows?.filter((r) => r.skip).length ?? 0;
 
+  const weighKg = weigh && !weigh.skip && Number(weigh.kg) >= 25 ? Number(weigh.kg) : undefined;
+  const nothing = kept.length === 0 && !weighKg;
+
   const log = async () => {
     const items: DayCommitItem[] = kept.flatMap((r): DayCommitItem[] => {
       if (r.mealId != null) return [{ kind: "meal", mealId: r.mealId, slot: r.slot }];
@@ -102,11 +108,11 @@ export default function DayReview({
       if (r.estimate) return [{ kind: "ai", food: r.estimate, quantityG: r.quantityG, slot: r.slot }];
       return [];
     });
-    if (!items.length) return;
+    if (!items.length && !weighKg) return;
     setBusy(true);
     setError(null);
     try {
-      await apiLogDay(date, items);
+      await apiLogDay(date, items, weighKg);
       onDone();
     } catch (e) {
       setError((e as Error).message);
@@ -154,11 +160,51 @@ export default function DayReview({
         {rows && (
           <>
             <div className="mt-3 font-mono text-xs text-muted">
-              {rows.length} items · {groups.length} {groups.length === 1 ? "section" : "sections"} · {fromYours} from your history
-              {skipped ? ` · ${skipped} skipped` : ""}
+              {rows.length ? (
+                <>
+                  {rows.length} items · {groups.length} {groups.length === 1 ? "section" : "sections"} · {fromYours} from your history
+                  {skipped ? ` · ${skipped} skipped` : ""}
+                </>
+              ) : (
+                "No food in that message"
+              )}
             </div>
 
-            {rows.length === 0 && (
+            {weigh && (
+              <section className="panel mt-3 px-3.5 py-2.5">
+                <div className="flex items-center gap-2">
+                  <span aria-hidden className="h-[2px] w-2.5 bg-accent" />
+                  <h3 className="flex-1 font-mono text-[12.5px] font-medium uppercase tracking-[0.1em]">Weigh-in</h3>
+                  <span className="bg-raised px-1.5 py-[1px] font-mono text-[10.5px] text-muted">progress</span>
+                </div>
+                <div className={`mt-2 flex items-center gap-2 ${weigh.skip ? "opacity-50" : ""}`}>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      step="0.1"
+                      value={weigh.kg}
+                      disabled={weigh.skip}
+                      onChange={(ev) => setWeigh({ ...weigh, kg: ev.target.value })}
+                      aria-label="Weight in kg"
+                      className="w-24 font-mono"
+                    />
+                    <span className="font-mono text-sm text-muted">kg</span>
+                  </label>
+                  <span className="min-w-0 flex-1 text-[12px] text-muted">
+                    {weigh.existingKg != null ? `Replaces today's ${weigh.existingKg} kg` : ""}
+                  </span>
+                  <button
+                    onClick={() => setWeigh({ ...weigh, skip: !weigh.skip })}
+                    className="min-h-[44px] shrink-0 bg-raised px-3 font-mono text-xs"
+                  >
+                    {weigh.skip ? "Include" : "Skip"}
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {rows.length === 0 && !weigh && (
               <div className="mt-6 text-sm text-muted">No food found in that — try naming what you ate.</div>
             )}
 
@@ -328,18 +374,22 @@ export default function DayReview({
         )}
       </div>
 
-      {rows && rows.length > 0 && (
+      {rows && (rows.length > 0 || weigh) && (
         <div
           className="fixed inset-x-0 bottom-0 z-20 border-t rule bg-bg px-4 pt-2.5"
           style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 10px)" }}
         >
           <button
             onClick={log}
-            disabled={busy || kept.length === 0}
+            disabled={busy || nothing}
             className="btn-primary mx-auto flex min-h-[52px] w-full max-w-2xl items-center justify-center gap-2 text-[16px] font-semibold disabled:opacity-40"
           >
-            {busy ? "Logging…" : `Log ${kept.length} ${kept.length === 1 ? "item" : "items"}`}
-            {!busy && <span className="font-mono text-[13px] font-medium">· {kcal(keptKcal)} kcal</span>}
+            {busy
+              ? "Logging…"
+              : kept.length
+                ? `Log ${kept.length} ${kept.length === 1 ? "item" : "items"}${weighKg ? " + weight" : ""}`
+                : "Log weight"}
+            {!busy && kept.length > 0 && <span className="font-mono text-[13px] font-medium">· {kcal(keptKcal)} kcal</span>}
           </button>
         </div>
       )}
