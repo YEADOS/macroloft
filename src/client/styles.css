@@ -258,6 +258,26 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); }
 }
 
 /* Dictate key (components/Dictate.tsx): live mic-level bars + a working spinner */
+/* AI composer (Composer.tsx): the field's own look, with its keys inside it */
+.composer {
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-plate);
+  cursor: text;
+}
+.composer:focus-within,
+.composer[data-active] { border-color: var(--ai); }
+.composer-field {
+  display: block;
+  width: 100%;
+  resize: none;
+  border: 0 !important;
+  background: transparent !important;
+  padding: 0.65rem 0.75rem 0.25rem;
+  line-height: 1.4;
+  outline: none;
+  overscroll-behavior: contain; /* scrolling the field never drags the sheet */
+}
 .rec-bar {
   transform: scaleY(0.2);
   transform-origin: center;

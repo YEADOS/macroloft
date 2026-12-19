@@ -24,7 +24,7 @@ import { downscaleImage } from "../lib/image";
 import { humanDate, kcal, g } from "../lib/format";
 import { useWide } from "../lib/useWide";
 import BarcodeScanner from "./BarcodeScanner";
-import Dictate from "./Dictate";
+import Composer from "./Composer";
 import MealBuilder from "./MealBuilder";
 import PhotoReview from "./PhotoReview";
 
@@ -898,31 +898,21 @@ export default function AddSheet({
           <div className="mt-4 space-y-3">
             {aiOn && (
               <div className="ai-box p-3">
-                <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <span className="plaque flex items-center gap-1.5 !text-ai">
-                    <Icon name="sparkle" className="h-3.5 w-3.5" />
-                    Fill with AI
-                  </span>
-                  <Dictate value={qDesc} onChange={setQDesc} disabled={qBusy} />
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    value={qDesc}
-                    onChange={(e) => setQDesc(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && fillQuickFromText()}
-                    disabled={qBusy}
-                    placeholder="a chicken burrito bowl, no sour cream"
-                    className="min-w-0 flex-1"
-                  />
-                  <button
-                    type="button"
-                    onClick={fillQuickFromText}
-                    disabled={qBusy || !qDesc.trim()}
-                    className="min-h-[44px] shrink-0 bg-ai px-4 font-mono text-xs text-on-ai disabled:opacity-40"
-                  >
-                    {qBusy ? "Reading…" : "Fill"}
-                  </button>
-                </div>
+                <label htmlFor="ai-quick" className="plaque mb-1.5 flex items-center gap-1.5 !text-ai">
+                  <Icon name="sparkle" className="h-3.5 w-3.5" />
+                  Fill with AI
+                </label>
+                <Composer
+                  id="ai-quick"
+                  value={qDesc}
+                  onChange={setQDesc}
+                  onSubmit={fillQuickFromText}
+                  canSubmit={!!qDesc.trim()}
+                  busy={qBusy}
+                  busyLabel="Reading…"
+                  submitLabel="Fill the boxes"
+                  placeholder="a chicken burrito bowl, no sour cream"
+                />
                 <div className="mt-1.5 font-mono text-[11px] text-muted">
                   Describe it and the boxes below fill in — check them, then log.
                 </div>
@@ -1008,36 +998,26 @@ export default function AddSheet({
               />
             ) : (
               <>
-                {/* A div, not a <label>: a label wrapping the Speak key makes the
-                    key its labelled control, so taps on the label re-click it
-                    (and WebKit can deliver one tap twice: Stop, then Cancel). */}
                 <div className="mb-3 flex flex-col gap-1">
-                  <span className="flex items-end justify-between gap-2">
-                    <label htmlFor="ai-describe" className="plaque">
-                      {photos.length ? "Description (optional)" : "Describe it"}
-                    </label>
-                    <Dictate value={photoHint} onChange={setPhotoHint} disabled={photoBusy} />
-                  </span>
-                  <textarea
+                  <label htmlFor="ai-describe" className="plaque">
+                    {photos.length ? "Description (optional)" : "Describe it"}
+                  </label>
+                  <Composer
                     id="ai-describe"
-                    autoFocus={start === "describe" && !initialFiles?.length}
                     value={photoHint}
-                    onChange={(e) => setPhotoHint(e.target.value)}
-                    disabled={photoBusy}
-                    rows={2}
-                    maxLength={500}
+                    onChange={setPhotoHint}
+                    onSubmit={runEstimate}
+                    canSubmit={!!photos.length || !!photoHint.trim()}
+                    busy={photoBusy}
+                    busyLabel="Estimating…"
+                    submitLabel={photos.length ? "Estimate from photos" : "Estimate from description"}
+                    autoFocus={start === "describe" && !initialFiles?.length}
                     placeholder={
                       photos.length
-                        ? "rice cakes with a drizzle of honey"
-                        : "a Hungry Jack's storm with a small chips"
+                        ? "Anything the camera can't see: oil, sauce, how much you ate"
+                        : "Say or type what you ate, e.g. a Hungry Jack's storm with small chips"
                     }
-                    className="resize-none"
                   />
-                  <span className="font-mono text-[11px] text-muted">
-                    {photos.length
-                      ? "Anything the camera can't show — hidden ingredients, oil or butter used, or how much of it you ate."
-                      : "Estimate straight from words, or attach a photo below and this becomes a hint."}
-                  </span>
                 </div>
                 <label className="mb-3 flex flex-col gap-1">
                   <span className="plaque">Total weight (g, optional)</span>
@@ -1115,18 +1095,20 @@ export default function AddSheet({
                   />
                 </label>
 
-                <button
-                  type="button"
-                  onClick={runEstimate}
-                  disabled={photoBusy || (!photos.length && !photoHint.trim())}
-                  className="mt-3 w-full border rule py-2.5 text-sm active:bg-raised disabled:opacity-40 md:hover:bg-raised"
-                >
-                  {photoBusy
-                    ? "Estimating…"
-                    : photos.length
-                      ? `Estimate from ${photos.length} photo${photos.length > 1 ? "s" : ""} ›`
-                      : "Estimate from description ›"}
-                </button>
+                {/* The composer's send key estimates too; this one is for the
+                    photo-first path, where you're already down here. */}
+                {photos.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={runEstimate}
+                    disabled={photoBusy}
+                    className="mt-3 w-full border rule py-2.5 text-sm active:bg-raised disabled:opacity-40 md:hover:bg-raised"
+                  >
+                    {photoBusy
+                      ? "Estimating…"
+                      : `Estimate from ${photos.length} photo${photos.length > 1 ? "s" : ""} ›`}
+                  </button>
+                )}
 
                 {!photoBusy && (
                   <button

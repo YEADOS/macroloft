@@ -90,8 +90,14 @@ camera opens from the key and the shots ride into `AddSheet` via `initialFiles`
 (`start` = `photo` / `describe` / `label`). The add sheet's own AI scan key opens
 the AI tab (description + photo dropzone) rather than the camera — a photo is
 never required. Quick macros has a "Fill with AI" box that runs the text
-estimate and sums its items into P/C/F + label. Description boxes carry a
-`components/Dictate.tsx` Speak key: tap to record (MediaRecorder — webm/opus
+estimate and sums its items into P/C/F + label. Both AI description boxes are a
+`components/Composer.tsx` chat-style composer: full-width field (grows to ~5
+lines, then scrolls inside so a transcript can't shove the sheet), with the mic
+and send (→ estimate / fill) keys on a row inside the box, and recording and
+transcribing shown on that row so the box never changes shape. Keep buttons out
+of `<label>`s: a label wrapping the mic made it the label's control, and WebKit
+re-delivered taps (Stop → Cancel). The engine is `useDictate` in
+`components/Dictate.tsx`: tap the mic to record (MediaRecorder — webm/opus
 on Chrome, mp4/AAC on iOS), tap again to stop (it never stops on a pause; 3 min
 safety cap, counted down in the key), then `POST /api/ai/transcribe` sends the clip
 through the configured AI provider (`services/transcribe.ts`, an `input_audio`

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import Icon from "./Icon";
 import { apiTranscribe } from "../lib/api";
 
 /**
- * Mic key for a description box: tap, say "a flat white and a banana", tap
- * again, and the words are appended to the field.
+ * Dictation for a description box: tap, say "a flat white and a banana", tap
+ * again, and the words are appended to the field. This is the engine only —
+ * `Composer.tsx` draws it (mic key, level bars, timer, errors).
  *
  * It records with MediaRecorder and transcribes on the server through the
  * configured AI provider (`POST /api/ai/transcribe`), rather than the browser's
@@ -15,12 +15,12 @@ import { apiTranscribe } from "../lib/api";
  * — asking for the mic, recording, transcribing — can be left with one tap.
  */
 
-type Phase = "idle" | "starting" | "recording" | "transcribing";
+export type DictatePhase = "idle" | "starting" | "recording" | "transcribing";
 
 /** Safety cap only — the user is the one who ends a recording. */
-const MAX_MS = 180_000;
+export const MAX_MS = 180_000;
 /** When to start showing the countdown instead of the elapsed time. */
-const WARN_MS = 30_000;
+export const WARN_MS = 30_000;
 /**
  * Loudest RMS (0..1) a clip must reach to be worth sending. Speech into a phone
  * mic sits well above 0.05; noise-suppressed room tone well below 0.01. The
@@ -41,7 +41,7 @@ function pickMime(): string | undefined {
   return MIME_CANDIDATES.find((m) => MediaRecorder.isTypeSupported(m));
 }
 
-const clock = (ms: number) => {
+export const clock = (ms: number) => {
   const s = Math.max(0, Math.round(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
@@ -70,16 +70,14 @@ function micError(e: unknown): string {
   return "Couldn't start the mic";
 }
 
-export default function Dictate({
+export function useDictate({
   value,
   onChange,
-  disabled,
 }: {
   value: string;
   onChange: (v: string) => void;
-  disabled?: boolean;
 }) {
-  const [phase, setPhase] = useState<Phase>("idle");
+  const [phase, setPhase] = useState<DictatePhase>("idle");
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState<string | null>(null);
   // Set when the clip was recorded fine but didn't make it through the upload:
@@ -95,8 +93,8 @@ export default function Dictate({
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
-  const phaseRef = useRef<Phase>("idle");
-  const setP = (p: Phase) => {
+  const phaseRef = useRef<DictatePhase>("idle");
+  const setP = (p: DictatePhase) => {
     phaseRef.current = p;
     setPhase(p);
   };
@@ -296,7 +294,7 @@ export default function Dictate({
         }
         const level = Math.min(1, rms * 4);
         bars.current.forEach((b, i) => {
-          if (b) b.style.transform = `scaleY(${Math.max(0.2, Math.min(1, level * [0.7, 1, 0.85][i]!))})`;
+          if (b) b.style.transform = `scaleY(${Math.max(0.2, Math.min(1, level * [0.7, 1, 0.85, 0.6][i]!))})`;
         });
         raf.current = requestAnimationFrame(draw);
       };
@@ -404,76 +402,25 @@ export default function Dictate({
     }
   };
 
-  const remaining = MAX_MS - elapsed;
-  const label =
-    phase === "starting"
-      ? "Allow mic…"
-      : phase === "recording"
-        ? remaining <= WARN_MS
-          ? `${clock(remaining)} left`
-          : clock(elapsed)
-        : phase === "transcribing"
-          ? "Transcribing…"
-          : "Speak";
-  const aria =
-    phase === "recording"
-      ? "Stop recording"
-      : phase === "transcribing"
-        ? "Cancel transcription"
-        : phase === "starting"
-          ? "Cancel"
-          : "Dictate";
-  const active = phase !== "idle";
+  /** Tap the error: retry the kept clip if the upload failed, else dismiss. */
+  const onErrorTap = () => {
+    const clip = lastClip.current;
+    setError(null);
+    setCanRetry(false);
+    if (canRetry && clip && phaseRef.current === "idle") void transcribe(clip, ++session.current);
+  };
 
-  return (
-    <span className="relative inline-flex shrink-0">
-      {/* Errors float under the key rather than beside it, so the row never
-          reflows; tap to dismiss, or they clear on the next tap of the key. */}
-      {error && (
-        <button
-          type="button"
-          role="alert"
-          onClick={() => {
-            const clip = lastClip.current;
-            setError(null);
-            setCanRetry(false);
-            if (canRetry && clip && phaseRef.current === "idle") void transcribe(clip, ++session.current);
-          }}
-          className="absolute right-0 top-full z-10 mt-1 w-max max-w-[16rem] border border-danger bg-raised px-2.5 py-2 text-left font-mono text-[11px] leading-snug text-danger"
-        >
-          {error}
-        </button>
-      )}
-      <button
-        type="button"
-        onClick={onTap}
-        disabled={disabled && !active}
-        aria-label={aria}
-        aria-pressed={phase === "recording"}
-        className={`flex h-11 w-[10.5rem] shrink-0 items-center justify-center gap-2 border px-2.5 font-mono text-[11px] tabular-nums disabled:opacity-40 ${
-          active ? "border-ai bg-ai text-on-ai" : "border-ai text-ai active:bg-raised"
-        }`}
-      >
-        {phase === "recording" ? (
-          <span className="flex h-[18px] w-[18px] items-center justify-center gap-[2px]" aria-hidden>
-            {[0, 1, 2].map((i) => (
-              <span
-                key={i}
-                ref={(el) => {
-                  bars.current[i] = el;
-                }}
-                className="rec-bar h-full w-[3px] bg-on-ai"
-              />
-            ))}
-          </span>
-        ) : phase === "transcribing" || phase === "starting" ? (
-          <span className="dictate-spin h-[14px] w-[14px] border-2 border-on-ai border-r-transparent" aria-hidden />
-        ) : (
-          <Icon name="mic" className="h-[18px] w-[18px]" />
-        )}
-        <span>{label}</span>
-        {phase === "recording" && <span className="opacity-80">· Stop</span>}
-      </button>
-    </span>
-  );
+  /** Throw the session away (recording or transcript in flight); the field is untouched. */
+  const cancel = () => {
+    lastTap.current = Date.now();
+    reset();
+  };
+
+  const supported = typeof MediaRecorder !== "undefined";
+  /** Ref callback for the three live level bars. */
+  const barRef = (i: number) => (el: HTMLSpanElement | null) => {
+    bars.current[i] = el;
+  };
+
+  return { phase, elapsed, error, canRetry, onTap, onErrorTap, cancel, barRef, supported };
 }
