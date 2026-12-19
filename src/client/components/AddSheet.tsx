@@ -1008,14 +1008,18 @@ export default function AddSheet({
               />
             ) : (
               <>
-                <label className="mb-3 flex flex-col gap-1">
+                {/* A div, not a <label>: a label wrapping the Speak key makes the
+                    key its labelled control, so taps on the label re-click it
+                    (and WebKit can deliver one tap twice: Stop, then Cancel). */}
+                <div className="mb-3 flex flex-col gap-1">
                   <span className="flex items-end justify-between gap-2">
-                    <span className="plaque">
+                    <label htmlFor="ai-describe" className="plaque">
                       {photos.length ? "Description (optional)" : "Describe it"}
-                    </span>
+                    </label>
                     <Dictate value={photoHint} onChange={setPhotoHint} disabled={photoBusy} />
                   </span>
                   <textarea
+                    id="ai-describe"
                     autoFocus={start === "describe" && !initialFiles?.length}
                     value={photoHint}
                     onChange={(e) => setPhotoHint(e.target.value)}
@@ -1034,7 +1038,7 @@ export default function AddSheet({
                       ? "Anything the camera can't show — hidden ingredients, oil or butter used, or how much of it you ate."
                       : "Estimate straight from words, or attach a photo below and this becomes a hint."}
                   </span>
-                </label>
+                </div>
                 <label className="mb-3 flex flex-col gap-1">
                   <span className="plaque">Total weight (g, optional)</span>
                   <input

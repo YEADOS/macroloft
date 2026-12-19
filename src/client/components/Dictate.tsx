@@ -29,6 +29,8 @@ const WARN_MS = 30_000;
  * otherwise drop a made-up meal into the field.
  */
 const SPEECH_RMS = 0.015;
+/** A second tap this soon after the last is the same tap delivered twice. */
+const TAP_GAP_MS = 400;
 
 // In preference order. Chrome/Android/Firefox record webm+opus; iOS Safari only
 // records mp4 (AAC). The server maps whichever we get to the provider's format.
@@ -80,6 +82,11 @@ export default function Dictate({
   const [phase, setPhase] = useState<Phase>("idle");
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  // Set when the clip was recorded fine but didn't make it through the upload:
+  // the error bubble then retries with the same clip instead of losing it.
+  const [canRetry, setCanRetry] = useState(false);
+  const lastClip = useRef<Blob | null>(null);
+  const lastTap = useRef(0);
 
   // Latest props, so a transcript that lands seconds later appends to what the
   // box holds *then* (the user may have typed meanwhile), not a stale snapshot.
@@ -149,17 +156,22 @@ export default function Dictate({
     }
   };
 
-  const fail = (msg: string) => {
+  const fail = (msg: string, retry = false) => {
     reset();
-    if (mounted.current) setError(msg);
+    if (!retry) lastClip.current = null;
+    if (mounted.current) {
+      setError(msg);
+      setCanRetry(retry);
+    }
     buzz([30, 60, 30]);
   };
 
   useEffect(() => {
     if (!error) return;
-    const t = setTimeout(() => setError(null), 6000);
+    // A retry offer holds the only copy of what you said: give it longer.
+    const t = setTimeout(() => setError(null), canRetry ? 20000 : 6000);
     return () => clearTimeout(t);
-  }, [error]);
+  }, [error, canRetry]);
 
   useEffect(() => {
     mounted.current = true;
@@ -184,13 +196,31 @@ export default function Dictate({
     if (meterLive.current && peak.current < SPEECH_RMS)
       return fail("Didn't hear anything — speak closer to the mic");
     setP("transcribing");
+    lastClip.current = blob;
     const ctrl = new AbortController();
     abort.current = ctrl;
     try {
       const b64 = await blobToBase64(blob);
       if (id !== session.current) return;
-      const { text } = await apiTranscribe(b64, blob.type || "audio/webm", ctrl.signal);
+      let text: string;
+      try {
+        ({ text } = await apiTranscribe(b64, blob.type || "audio/webm", ctrl.signal));
+      } catch (e) {
+        // "Load failed" (WebKit) / "Failed to fetch": the request never got an
+        // answer, usually the VPN waking up. Once more, then offer a retry.
+        if (!(e instanceof TypeError) || id !== session.current) throw e;
+        await new Promise((r) => setTimeout(r, 800));
+        if (id !== session.current) return;
+        try {
+          ({ text } = await apiTranscribe(b64, blob.type || "audio/webm", ctrl.signal));
+        } catch (e2) {
+          if (id !== session.current || (e2 as Error).name === "AbortError") return;
+          if (e2 instanceof TypeError) return fail("Couldn't reach the server — tap to retry", true);
+          throw e2;
+        }
+      }
       if (id !== session.current || !mounted.current) return;
+      lastClip.current = null;
       const said = text.trim();
       if (!said) return fail("Didn't catch any words — try again");
       const base = valueRef.current.trim();
@@ -225,7 +255,16 @@ export default function Dictate({
     };
     r.onstop = done;
     // Some engines have been known to skip `stop`; don't wait on it forever.
-    watchdog.current = setTimeout(done, 2500);
+    // But iOS can take a few seconds to hand over the encoded clip, and
+    // flushing before it arrives throws the whole recording away: if nothing
+    // has come yet, ask for the data and give it longer.
+    watchdog.current = setTimeout(() => {
+      if (chunks.current.length) return done();
+      try {
+        if (r.state === "recording") r.requestData();
+      } catch {}
+      watchdog.current = setTimeout(done, 6000);
+    }, 2500);
     try {
       if (r.state !== "inactive") r.stop();
       else done();
@@ -344,8 +383,13 @@ export default function Dictate({
   // One key, four phases; each tap has exactly one meaning, so a double tap
   // can't start two sessions — the second tap simply undoes the first.
   const onTap = () => {
+    const now = Date.now();
+    if (now - lastTap.current < TAP_GAP_MS) return; // one tap, delivered twice
+    lastTap.current = now;
     switch (phaseRef.current) {
       case "idle":
+        setCanRetry(false);
+        lastClip.current = null;
         void start();
         break;
       case "starting":
@@ -389,7 +433,12 @@ export default function Dictate({
         <button
           type="button"
           role="alert"
-          onClick={() => setError(null)}
+          onClick={() => {
+            const clip = lastClip.current;
+            setError(null);
+            setCanRetry(false);
+            if (canRetry && clip && phaseRef.current === "idle") void transcribe(clip, ++session.current);
+          }}
           className="absolute right-0 top-full z-10 mt-1 w-max max-w-[16rem] border border-danger bg-raised px-2.5 py-2 text-left font-mono text-[11px] leading-snug text-danger"
         >
           {error}
